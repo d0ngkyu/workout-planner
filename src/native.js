@@ -73,7 +73,7 @@ export const runSources = {
       requestPermissions: true, stale: false, distanceFilter: 0,
     }, (loc, err) => {
       if (err) { onErr(err.code === 'NOT_AUTHORIZED' ? '위치 권한이 필요해요. 설정에서 위치를 허용해 주세요' : 'GPS 신호를 찾는 중이에요'); if (err.code === 'NOT_AUTHORIZED' && confirm('위치 권한 설정을 열까요?')) BackgroundGeolocation.openSettings(); return; }
-      if (loc) cb({ lat: loc.latitude, lng: loc.longitude, t: loc.time || Date.now(), acc: loc.accuracy ?? 99 });
+      if (loc) cb({ lat: loc.latitude, lng: loc.longitude, t: loc.time || Date.now(), acc: loc.accuracy ?? 99, alt: loc.altitude ?? undefined });
     });
   },
   stopGeo(id) { if (id) BackgroundGeolocation.removeWatcher({ id }); },
