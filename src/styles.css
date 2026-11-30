@@ -307,12 +307,12 @@ button.p-alarm{display:block;width:100%;border:0;font:inherit;font-weight:800;co
 .g-faq p{margin-top:10px;color:#555b65;line-height:1.7}
 .shadow{fill:rgba(0,0,0,.08)}.eggshell{fill:#fff6ea;stroke:#2b2b2b;stroke-width:3}.spot{fill:#ffb27a}.crack{fill:none;stroke:#2b2b2b;stroke-width:3;stroke-linejoin:round}
 .skin{fill:#ffb27a;stroke:#2b2b2b;stroke-width:3;stroke-linejoin:round}.legend{fill:#ffd24d;stroke:#2b2b2b;stroke-width:3}
-.arm{fill:none!important;stroke-width:13!important;stroke-linecap:round;stroke:#ffb27a!important}.legend.arm{stroke:#ffd24d!important}
+.arm{fill:none!important;stroke-width:13!important;stroke-linecap:round;stroke:#ffb27a}.legend.arm{stroke:#ffd24d!important}
 .leg{fill:#ffb27a}.ln{fill:none;stroke:#2b2b2b;stroke-width:3;stroke-linecap:round}.eye{fill:#2b2b2b}.blush{fill:#ff7a6a;opacity:.45}
 .abs,.pec{fill:none;stroke:#c8733e;stroke-width:2.5;stroke-linecap:round;opacity:.8}.tear{fill:none;stroke:#5bb7ff;stroke-width:3;stroke-linecap:round}
 .band{fill:#ff4d4f;stroke:#2b2b2b;stroke-width:2}.shoe{fill:#3a6df0;stroke:#2b2b2b;stroke-width:2}.cape{fill:#e8404a;stroke:#2b2b2b;stroke-width:2.5}
 .ribbon{fill:none;stroke:#3a6df0;stroke-width:5}.medal{fill:#ffcc33;stroke:#2b2b2b;stroke-width:2}.crown{fill:#ffcc33;stroke:#2b2b2b;stroke-width:2.5;stroke-linejoin:round}
-.dumb rect{fill:#444;stroke:#2b2b2b;stroke-width:1.5}.sprout{stroke:#3aa55d}
+.dumb rect{fill:#444;stroke:#2b2b2b;stroke-width:1.5}.sprout{stroke:#3aa55d}.gold{stroke:#c99700!important;stroke-width:4!important}.aura{fill:#ffe27a;opacity:.35}.wing{fill:#fff;stroke:#2b2b2b;stroke-width:2.5}.wband{fill:none;stroke:#ff4d4f;stroke-width:4}.bottle{fill:#7cc8ff;stroke:#2b2b2b;stroke-width:2}.bottle-cap{fill:#3a6df0;stroke:#2b2b2b;stroke-width:1.5}.belt{fill:#7a4a22;stroke:#2b2b2b;stroke-width:2}.shades rect{fill:#222}.shades path{fill:none;stroke:#222;stroke-width:3}.scarf{fill:#3aa55d;stroke:#2b2b2b;stroke-width:2}.capc{fill:#3a6df0;stroke:#2b2b2b;stroke-width:2;stroke-linejoin:round}.hp-band{fill:none;stroke:#333;stroke-width:5}.hp-cup{fill:#ff7a3d;stroke:#2b2b2b;stroke-width:2}.halo{fill:none;stroke:#ffcc33;stroke-width:5}
 /* ===== 운동 단계 ===== */
 .phase-bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .phase{font-weight:900;padding:4px 12px;border-radius:99px;font-size:14px}
@@ -460,3 +460,12 @@ main>*{min-width:0}.seg button{min-width:0;padding:0 4px}.mf input{width:100%}
 .rd-q{border-radius:14px;padding:10px 12px;margin:10px 0;font-size:14px;display:grid;gap:2px}
 .rd-q b{font-size:15px}.rd-q small{color:var(--sub)}
 .rd-q.q-good{background:#e7f8ee}.rd-q.q-mid{background:#fff8dc}.rd-q.q-low{background:#ffecec}
+/* 캐릭터 고르기·아이템 (WORKOUT-013) */
+.g-switch{display:block;margin:10px auto 0;border:0;background:#fff;border-radius:999px;padding:9px 16px;font-weight:800;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.pick-sp{padding:16px 18px 40px}
+.sp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.sp-opt{border:2px solid #eceef2;background:#fff;border-radius:20px;padding:10px 6px;display:grid;justify-items:center;gap:2px}
+.sp-opt.on{border-color:var(--accent,#ff7a3d);background:#fff6ef}
+.sp-opt b{font-size:16px}.sp-opt small{color:var(--sub)}
+.item.lock{opacity:.5;filter:grayscale(1)}
+.rs-map{height:180px;border-radius:18px;overflow:hidden;margin:0 0 12px;background:#e9edf2}

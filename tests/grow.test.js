@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { levelFromXp, stageOf, computeGrowth, mood, quests, dayXp, XP } from '../src/grow.js';
+import { levelFromXp, needFor, xpForLevel, toggleEquip, itemSource, ITEMS, stageOf, computeGrowth, mood, quests, dayXp, XP } from '../src/grow.js';
 import { EXERCISES } from '../src/exercises.js';
 
-test('레벨: 100, 250, 450 … 에서 오른다', () => {
+test('레벨: 100, 258, 490 … 에서 오르고 갈수록 어려워진다', () => {
   assert.equal(levelFromXp(0).level, 1); assert.equal(levelFromXp(99).level, 1);
-  assert.equal(levelFromXp(100).level, 2); assert.equal(levelFromXp(250).level, 3); assert.equal(levelFromXp(449).level, 3);
-  assert.equal(levelFromXp(450).level, 4);
-  assert.equal(levelFromXp(125).pct, 17);
+  assert.equal(levelFromXp(100).level, 2); assert.equal(levelFromXp(258).level, 3); assert.equal(levelFromXp(489).level, 3);
+  assert.equal(levelFromXp(490).level, 4);
+  assert.ok(needFor(20) > needFor(10) * 3, '후반이 훨씬 어려움');
+  assert.equal(levelFromXp(xpForLevel(26)).level, 26);
+  assert.equal(levelFromXp(125).pct, 16);
 });
 test('진화 단계', () => {
   assert.equal(stageOf(1).id, 'egg'); assert.equal(stageOf(3).id, 'baby'); assert.equal(stageOf(11).id, 'teen'); assert.equal(stageOf(30).id, 'legend');
@@ -69,4 +71,13 @@ test('러닝 기록도 경험치·체력·배지에 반영', () => {
   assert.equal(g.xp, 30 + 5 * 15);
   assert.ok(g.badges.includes('run1') && g.badges.includes('run5k'));
   assert.ok(g.stats.stamina > 0);
+});
+
+test('아이템: 같은 자리는 하나만, 모든 아이템에 자리·얻는 곳이 있음', async () => {
+  const { ITEM_SLOT, SLOTS, SPECIES, characterSvg } = await import('../src/character.js');
+  assert.deepEqual(toggleEquip(['headband', 'cape'], 'cap', ITEM_SLOT), ['cape', 'cap']);
+  assert.deepEqual(toggleEquip(['cap'], 'cap', ITEM_SLOT), []);
+  for (const id of Object.keys(ITEMS)) { assert.ok(SLOTS[ITEM_SLOT[id]], id); assert.ok(itemSource(id), id); }
+  assert.ok(Object.keys(ITEMS).length >= 16 && Object.keys(SLOTS).length >= 10);
+  for (const sp of Object.keys(SPECIES)) for (const st of ['egg', 'baby', 'legend']) assert.match(characterSvg({ species: sp, stage: st, items: Object.keys(ITEMS) }), /^<svg/);
 });

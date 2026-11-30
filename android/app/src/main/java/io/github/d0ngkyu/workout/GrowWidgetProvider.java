@@ -18,10 +18,11 @@ import java.util.Locale;
 public class GrowWidgetProvider extends AppWidgetProvider {
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) { refresh(context); }
 
-    static int image(Context context, String stage, boolean happy) {
-        String name = "chara_" + stage + (happy ? "_happy" : "_sad");
+    static int image(Context context, String species, String stage, boolean happy) {
+        String name = "chara_" + species + "_" + stage + (happy ? "_happy" : "_sad");
         int id = context.getResources().getIdentifier(name, "drawable", context.getPackageName());
-        return id != 0 ? id : R.drawable.chara_egg_happy;
+        if (id == 0) id = context.getResources().getIdentifier("chara_bean_" + stage + (happy ? "_happy" : "_sad"), "drawable", context.getPackageName());
+        return id != 0 ? id : R.drawable.chara_bean_egg_happy;
     }
 
     public static void refresh(Context context) {
@@ -30,7 +31,7 @@ public class GrowWidgetProvider extends AppWidgetProvider {
         SharedPreferences prefs = context.getSharedPreferences("grow_widget", 0);
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
         int dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK); // 1=일요일
-        String name = "근육콩", stage = "egg", stageName = "알", title = "Lv.1", mood = "앱을 열어 캐릭터를 만나 보세요", status = "운동하면 캐릭터가 자라요", footer = "열기 →";
+        String name = "근육콩", species = "bean", stage = "egg", stageName = "알", title = "Lv.1", mood = "앱을 열어 캐릭터를 만나 보세요", status = "운동하면 캐릭터가 자라요", footer = "열기 →";
         int pct = 0;
         boolean happy = true;
         try {
@@ -38,6 +39,7 @@ public class GrowWidgetProvider extends AppWidgetProvider {
             if (d.has("level")) {
                 name = d.optString("name", name);
                 stage = d.optString("stage", stage);
+                species = d.optString("species", species);
                 stageName = d.optString("stageName", stageName);
                 pct = d.optInt("pct", 0);
                 title = "Lv." + d.optInt("level", 1) + " " + stageName;
@@ -63,7 +65,7 @@ public class GrowWidgetProvider extends AppWidgetProvider {
         PendingIntent open = PendingIntent.getActivity(context, 8200, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         for (int id : ids) {
             RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.grow_widget);
-            view.setImageViewResource(R.id.grow_chara, image(context, stage, happy));
+            view.setImageViewResource(R.id.grow_chara, image(context, species, stage, happy));
             view.setTextViewText(R.id.grow_name, name);
             view.setTextViewText(R.id.grow_level, title);
             view.setProgressBar(R.id.grow_xp, 100, Math.max(0, Math.min(100, pct)), false);

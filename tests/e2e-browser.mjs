@@ -72,7 +72,14 @@ check((await page.textContent('.p-orange')).includes('89.4'), '체중 수정'); 
 // 날짜 이동
 await page.click('[data-day="-1"]'); check((await page.textContent('.daybar')).includes('11.29'), '어제로 이동'); await shot('yesterday');
 await page.click('[data-day="1"]');
-await page.click('[data-tab=grow]'); await page.waitForSelector('.grow-hero'); await page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-grow.png`, fullPage: true });
+await page.click('[data-tab=grow]'); await page.waitForSelector('.sp-grid'); await shot('pick-species');
+await page.click('[data-sp=cat]'); await page.waitForSelector('.grow-hero');
+check(await page.isVisible('.grow-hero .sp-cat'), '고양이 선택');
+check((await page.textContent('.g-name')).includes('냥근이'), '고양이 기본 이름');
+check((await page.$$('.item')).length >= 16 && (await page.$$('.item.lock')).length >= 10, '아이템 16종(잠금 표시)');
+check(await page.isVisible('.item.on[data-item=headband]'), '첫 운동 머리띠 자동 착용');
+await page.click('[data-species]'); await page.click('[data-sp=dino]'); check(await page.isVisible('.grow-hero .sp-dino'), '캐릭터 바꾸기');
+await page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-grow.png`, fullPage: true });
 check((await page.textContent('.grow-hero')).includes('Lv.'), '레벨 표시'); check(await page.isVisible('.badge.on'), '첫 배지');
 await page.click('[data-chara]'); await page.click('[data-tab=history]'); await page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-history.png`, fullPage: true });
 await page.click('[data-tab=settings]'); await shot('settings');
