@@ -254,3 +254,54 @@ input[type=time]{font:inherit;padding:6px 8px;border-radius:10px;border:1px soli
 .r-bottom{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#fff 30%)}
 .ob-next.blue{background:#3a4be0}
 button.p-alarm{display:block;width:100%;border:0;font:inherit;font-weight:800;color:#fff}
+/* ===== 운동 설명서 (근육 지도·사람 그림) ===== */
+#overlay:has(.guide){background:#fff}
+.guide{display:grid;gap:14px;padding-bottom:20px}
+.g-chip{justify-self:start;border:1.5px solid #cfe9ef;color:#13798c;background:#f1fafc;font-weight:800;padding:6px 16px;border-radius:99px}
+.g-title{font-size:38px;font-weight:900;letter-spacing:-.03em;line-height:1.15}
+.g-alias{color:var(--sub);margin-top:-6px}
+.g-h{font-size:24px;font-weight:900;margin-top:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.g-h3{font-size:18px;font-weight:800}
+.g-quote{border-left:4px solid #2a8fa3;padding:4px 0 4px 16px;font-size:17px;line-height:1.75;margin:0}
+.g-goal{background:#f4f5f7;border-radius:16px;padding:12px 16px;font-weight:700}
+.g-ol{padding-left:24px;display:grid;gap:8px;font-size:16px;line-height:1.7}
+.g-points{border:1.5px solid #cfe9ef;background:#f6fcfd;border-radius:20px;padding:16px 18px}
+.g-points h3{color:#13798c;font-size:17px;margin-bottom:6px}
+.g-points ul{list-style:none;padding:0;display:grid;gap:6px;font-weight:700}
+.g-points li::before{content:'– ';color:#2a8fa3}
+.g-points p{margin-top:8px;color:var(--sub);font-size:14px}
+.g-mistakes{list-style:none;padding:0;display:grid;gap:16px}
+.g-mistakes li{display:flex;gap:12px}
+.g-mistakes i{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid #e05a5a;color:#e05a5a;font-style:normal;font-weight:900;display:grid;place-items:center;font-size:14px;margin-top:2px}
+.g-mistakes b{font-size:17px}.g-mistakes p{color:#555b65;line-height:1.7;margin-top:2px}
+.g-muscles{border:1px solid var(--line);border-radius:24px;padding:16px;display:grid;gap:12px}
+.g-cap{text-align:center;color:var(--sub);font-size:14px;margin-top:-6px}
+.g-legend{display:flex;gap:20px;font-weight:800}
+.g-legend i,.g-lists i{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.lp{background:var(--hot)}.ls{background:repeating-linear-gradient(45deg,#ffb199 0 3px,#ffe3d9 3px 6px)}
+.g-lists{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid var(--line);padding-top:12px}
+.g-lists h4{font-size:16px;margin-bottom:6px}.g-lists p{padding:4px 0 4px 22px;font-size:15px}
+.g-note{color:var(--sub);font-size:13px}
+.bodymap{width:100%;max-height:none;display:block}
+.bodymap polygon{stroke:#fff;stroke-width:.7;stroke-linejoin:round}
+.bodymap .mn{fill:#d5d8de}.bodymap .mh{fill:#e4e6ea}
+.bodymap .mp{fill:var(--hot)}.bodymap .ms{fill:url(#hatch)}
+.bodymap .hatch-bg{fill:#ffe0d6}.bodymap .hatch-line{stroke:#ff9b80;stroke-width:1.4}
+.bodymap text{fill:var(--sub);font-size:7px;font-weight:700}
+.hl-art{position:relative;aspect-ratio:1;background:#fff;border-radius:18px;overflow:hidden}
+.hl-art.big{border:1px solid var(--line);max-height:340px;margin:0 auto;width:100%}
+.hl-art svg,.hl-art img{position:absolute;inset:0;width:100%;height:100%}
+.hl-art img{filter:invert(1);object-fit:contain}
+.hl-art .hp{fill:#ff3b1f;fill-opacity:.8}.hl-art .hs{fill:#ff9f85;fill-opacity:.6}
+.rthumb .hl-art{width:100%;height:100%;border-radius:0}
+.rthumb .hl-art img{padding:0}
+.g-vars{display:grid;gap:12px}
+.g-var{border:1px solid var(--line);border-radius:20px;padding:16px;display:grid;gap:6px}
+.g-var .vimg{width:160px;background:#f4f5f7;border-radius:12px;display:block}.g-var .vimg img{width:100%;display:block;filter:invert(1)}
+.g-var b{font-size:19px;color:#13798c}.g-var p{color:#555b65;line-height:1.7}
+.g-var-tag{justify-self:start;font-size:12px;font-weight:800;padding:2px 10px;border-radius:99px}
+.g-var-tag.easier{background:#e7f7ee;color:#1f8a4c}.g-var-tag.harder{background:#fff0e8;color:#d4581f}
+.g-faq{border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.g-faq summary{font-weight:800;font-size:17px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px}
+.g-faq summary::after{content:'⌄';color:var(--sub)}.g-faq[open] summary::after{content:'⌃'}
+.g-faq p{margin-top:10px;color:#555b65;line-height:1.7}

@@ -1,7 +1,8 @@
 import { EXERCISES, videoLink } from './exercises.js';
 import { ROUTINES, MORNING, DAY_NAMES, dayKind, dateKey, defaultLevels, applyProgress, streakDays, skipsThisWeek, isOverdue } from './plan.js';
 import { mountArt } from './figure.js';
-import { MUSCLES, bodyMapSvg } from './bodymap.js';
+import { MUSCLES, bodyMapSvg, artHighlight, short } from './bodymap.js';
+import { GUIDE } from './guide-content.js';
 import { targetKcal, macros, bmi, bmiLabel, burnKcal, dayTotals, mealKcal, latestWeight, MEALS, weeksToGoal, levelTargets, LEVELS } from './profile.js';
 import { startOnboarding, goalCardHtml, curveSvg } from './onboarding.js';
 
@@ -190,9 +191,9 @@ function openRoutine(d = now()) {
   const kg = curWeight(), kcal = burnKcal(k, kg, r.minutes);
   const lv = LEVELS.find((l) => l.id === S.profile?.level);
   const cards = r.items.map((id) => { const ex = EXERCISES[id]; return `<button class="rcard" data-ex="${id}">
-      <span class="rthumb">${ex.art ? `<img src="art/${ex.art}/frame-${id === 'squat' ? 2 : 1}.svg" alt="">` : '<span class="noart">🧍</span>'}<i>?</i></span>
+      <span class="rthumb">${ex.art ? artHighlight(ex.art, GUIDE[id]?.hlFrame, GUIDE[id]?.hl, ex.muscles) : '<span class="noart">🧍</span>'}<i>?</i></span>
       <span class="rinfo"><b>${ex.name}</b><span>${ex.sets > 1 ? `${ex.sets} 세트 × ${target(id)}${ex.unit}` : `${target(id)}${ex.unit}`}</span>
-      <small>${ex.muscles.primary.map((m) => MUSCLES[m]).join(' · ')}</small></span></button>`; }).join('');
+      <small>${ex.muscles.primary.map(short).join(' · ')}</small></span></button>`; }).join('');
   showOverlay(`<div class="routine">
     <div class="r-top"><button class="ob-back" data-close aria-label="뒤로">←</button></div>
     <div class="r-hero"><div><p class="r-day">${DAY_NAMES[d.getDay()]}요일</p><h1 class="r-title">${r.title}</h1><span class="r-tag">${PART_TAG([...primary, ...secondary])}</span></div>
@@ -305,25 +306,52 @@ function closeOverlay() {
 }
 
 // ---------- 자세 안내 ----------
-function fig(el, id, strip = true) { return mountArt(el, EXERCISES[id].art, { strip }); }
-function muscleChips(id, short = false) {
+function fig(el, id, strip = true) { return el ? mountArt(el, EXERCISES[id].art, { strip }) : () => {}; }
+function muscleChips(id, onlyMain = false) {
   const { primary, secondary } = EXERCISES[id].muscles;
-  const p = primary.map((m) => `<span class="chip hot">${MUSCLES[m]}</span>`).join('');
-  const s = short ? '' : secondary.map((m) => `<span class="chip warm">${MUSCLES[m]}</span>`).join('');
+  const p = primary.map((m) => `<span class="chip hot">${short(m)}</span>`).join('');
+  const s = onlyMain ? '' : secondary.map((m) => `<span class="chip warm">${short(m)}</span>`).join('');
   return `<div class="chips">${p}${s}</div>`;
 }
 function guideHtml(id) {
-  const ex = EXERCISES[id];
-  return `<div class="card"><div data-fig></div>
-    <p class="sub" style="margin-top:8px">${ex.part}</p><h2 class="big">${ex.name}</h2>
-    <div class="muscle-box"><h3>${ex.stretch ? '🔥 늘어나는(풀리는) 곳' : '🔥 자극되는 곳'}</h3>
-      ${bodyMapSvg(ex.muscles)}${muscleChips(id)}
-      <p class="legend"><i class="lp"></i>${ex.stretch ? '주로 늘어남' : '주 자극'} <i class="ls"></i>함께 쓰임</p></div>
-    <p><b>내 목표:</b> ${amount(id)}</p>
-    <ol class="steps">${ex.steps.map((s) => `<li>${s}</li>`).join('')}</ol>
-    <div class="warn"><b>이건 조심!</b><ul style="padding-left:18px;margin-top:4px">${ex.mistakes.map((m) => `<li>${m}</li>`).join('')}</ul></div>
-    <p class="tip">🌬️ 호흡: ${ex.breath}</p><p class="tip">🙂 힘들면: ${ex.easier}</p>${ex.easierArt ? `<div class="easier-art"><img src="art/${ex.easierArt}/frame-2.svg" alt="쉬운 버전 자세"></div>` : ''}
-    <p class="tip"><a href="${videoLink(id)}" target="_blank" rel="noopener">▶ 유튜브에서 자세 영상 찾아보기</a></p></div>`;
+  const ex = EXERCISES[id], g = GUIDE[id] || {}, mu = ex.muscles;
+  const nm = ex.name.replace(/\s*\(.*\)/, '');
+  const verb = ex.stretch ? '늘어나는' : '쓰는';
+  const vari = (g.variations || []).map((v) => `<div class="g-var"><span class="g-var-tag ${v.dir}">${v.dir === 'easier' ? '쉽게' : '어렵게'}</span>
+    ${v.art ? `<span class="vimg"><img src="art/${v.art}/frame-2.svg" alt=""></span>` : ''}<b>${v.name}</b><p>${v.desc}</p></div>`).join('');
+  return `<article class="guide">
+    <span class="g-chip">${ex.part}</span>
+    <h1 class="g-title">${ex.name}</h1>
+    ${g.alias ? `<p class="g-alias">다른 이름: ${g.alias}</p>` : ''}
+    <h2 class="g-h">${nm}이란?</h2>
+    <blockquote class="g-quote">${g.about || ''}</blockquote>
+    ${ex.art ? '<div data-fig></div>' : ''}
+    <div class="g-goal">🎯 내 목표 <b>${amount(id)}</b></div>
+
+    <h2 class="g-h">${nm}은 어떻게 하나요?</h2>
+    <h3 class="g-h3">준비 자세</h3><ol class="g-ol">${(g.setup || []).map((x) => `<li>${x}</li>`).join('')}</ol>
+    <h3 class="g-h3">동작 수행</h3><ol class="g-ol">${ex.steps.map((x) => `<li>${x}</li>`).join('')}</ol>
+    <div class="g-points"><h3>💡 기억해 둘 포인트</h3><ul>${(g.points || []).map((x) => `<li>${x}</li>`).join('')}</ul><p>🌬️ 호흡: ${ex.breath}</p></div>
+
+    <h2 class="g-h">흔한 실수</h2>
+    <ul class="g-mistakes">${(g.mistakes || []).map((m) => `<li><i>!</i><div><b>${m.t}</b><p>${m.d}</p></div></li>`).join('')}</ul>
+
+    <h2 class="g-h">${ex.stretch ? '늘어나는 근육' : '사용 근육'}</h2>
+    <div class="g-muscles">
+      ${ex.art ? artHighlight(ex.art, g.hlFrame, g.hl, mu, { cls: 'big' }) + '<p class="g-cap">빨간 부분이 이 운동에서 ' + verb + ' 근육이에요</p>' : ''}
+      <div class="g-legend"><span><i class="lp"></i>주요 근육</span><span><i class="ls"></i>보조 근육</span></div>
+      ${bodyMapSvg(mu)}
+      <div class="g-lists"><div><h4><i class="lp"></i>주요 근육</h4>${mu.primary.map((m) => `<p>${MUSCLES[m]}</p>`).join('')}</div>
+        <div><h4><i class="ls"></i>보조 근육</h4>${mu.secondary.map((m) => `<p>${MUSCLES[m]}</p>`).join('') || '<p>-</p>'}</div></div>
+      <p class="g-note">ⓘ 몸 표면을 단순화한 그림이에요. 깊은 근육은 표시되지 않을 수 있어요.</p>
+    </div>
+
+    ${vari ? `<h2 class="g-h">변형 동작</h2><div class="g-vars">${vari}</div>` : ''}
+
+    ${(g.faq || []).length ? `<h2 class="g-h">자주 묻는 질문</h2>${g.faq.map((f) => `<details class="g-faq"><summary>${f.q}</summary><p>${f.a}</p></details>`).join('')}` : ''}
+    <p class="tip"><a href="${videoLink(id)}" target="_blank" rel="noopener">▶ 유튜브에서 자세 영상 찾아보기</a></p>
+    <p class="g-note">그림: Everkinetic·Workout Guide (CC BY-SA 4.0) · 근육 지도 좌표: react-body-highlighter (MIT)</p>
+  </article>`;
 }
 function openGuide(id, back = null) {
   showOverlay(`${guideHtml(id)}<button class="btn ghost" data-close>${back ? '← 운동 목록으로' : '닫기'}</button>`);
@@ -332,7 +360,7 @@ function openGuide(id, back = null) {
 }
 function renderGuide() {
   const groups = [['💪 근력 (월·수·금)', ROUTINES.strength.items], ['🧘 자세 교정·스트레칭', ['chest', 'chintuck', 'catcow']], ['🚶 걷기', ['walk20', 'walk45']]];
-  view.innerHTML = groups.map(([t, ids]) => `<div class="card"><h2>${t}</h2><ul class="list">${ids.map((id) => `<li><button data-ex="${id}">${EXERCISES[id].name}<br><span class="sub">${EXERCISES[id].muscles.primary.map((m) => MUSCLES[m]).join(' · ')}</span></button><span class="pill">${amount(id)}</span></li>`).join('')}</ul></div>`).join('') +
+  view.innerHTML = groups.map(([t, ids]) => `<div class="card"><h2>${t}</h2><ul class="list">${ids.map((id) => `<li><button data-ex="${id}">${EXERCISES[id].name}<br><span class="sub">${EXERCISES[id].muscles.primary.map(short).join(' · ')}</span></button><span class="pill">${amount(id)}</span></li>`).join('')}</ul></div>`).join('') +
     '<p class="tip">그림을 누르면 멈추고, 아래 작은 그림으로 단계별로 볼 수 있어요. 처음엔 거울 앞에서 천천히 해보세요.</p>';
   bindExLinks(view);
 }
