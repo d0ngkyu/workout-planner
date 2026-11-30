@@ -3,8 +3,8 @@ import { ROUTINES, RECOVERY, phaseMinutes, routineFor, phaseProgress, PHASE_NAME
 import { mountArt } from './figure.js';
 import { MUSCLES, bodyMapSvg, artHighlight, short } from './bodymap.js';
 import { GUIDE } from './guide-content.js';
-import { computeGrowth, mood, quests, dayXp, STAGES, BADGES, ITEMS, XP } from './grow.js';
-import { characterSvg } from './character.js';
+import { computeGrowth, mood, quests, dayXp, STAGES, BADGES, ITEMS, XP, toggleEquip, itemSource } from './grow.js';
+import { characterSvg, SPECIES, SLOTS, ITEM_SLOT } from './character.js';
 import { searchFoods, findFood, mealFromItems } from './foods.js';
 import { createCloud, errText } from './cloud.js';
 import { weeklyReport, reportComment, mondayOf } from './report.js';
@@ -578,7 +578,7 @@ async function startSession(items, mode) {
     const evolved = after.stage.id !== before.stage.id;
     const title = { morning: '아침 스트레칭 끝!', recovery: '회복 스트레칭 끝!' }[mode] || '오늘 운동 완료!';
     showOverlay(`<div class="celebrate">
-      <div class="cel-chara">${characterSvg({ stage: after.stage.id, face: 'happy', items: S.equip || [], power: after.stats.power, flex: true, size: 170 })}</div>
+      <div class="cel-chara">${characterSvg({ stage: after.stage.id, face: 'happy', species: S.species, items: wornItems(after), power: after.stats.power, flex: true, size: 170 })}</div>
       <h2 class="big">${title}</h2>
       <p class="xp-gain">+${gained} XP</p>
       <div class="xpbar big"><i style="width:${before.level === after.level ? before.pct : 0}%" data-fill="${after.pct}"></i></div>
@@ -602,51 +602,85 @@ async function startSession(items, mode) {
 // 바탕화면 위젯에 보낼 요약
 function widgetSnapshot() {
   const d = now(), g = computeGrowth(S, EXERCISES, d), md = mood(S, d);
-  return { date: dateKey(d), name: S.charaName || '근육콩', level: g.level, stage: g.stage.id, stageName: g.stage.name, pct: g.pct,
+  return { date: dateKey(d), name: charaName(), species: S.species || 'bean', level: g.level, stage: g.stage.id, stageName: g.stage.name, pct: g.pct,
     mood: md.text, sad: md.face === 'sad' || md.face === 'meh', todayDone: S.log?.[dateKey(d)]?.status === 'done', streak: g.counts.curStreak, remindAt: S.settings.remindAt };
 }
 const STAT_NAMES = { power: ['💪 힘', '근력 운동'], stamina: ['🫀 체력', '걷기·유산소'], flex: ['🧘 유연성', '스트레칭'], grit: ['🔥 꾸준함', '최고 연속'] };
 let flexPose = false;
+function charaName() { return S.charaName || SPECIES[S.species || 'bean'].name; }
+// 착용 중인 아이템: 가진 것만, 자리마다 하나. 새로 얻은 아이템은 그 자리가 비어 있으면 자동 착용
+function wornItems(g) {
+  const seen = new Set(S.seenItems || []);
+  let eq = (S.equip || g.items.slice()).filter((x) => g.items.includes(x));
+  eq = eq.filter((x, i) => !eq.slice(i + 1).some((y) => ITEM_SLOT[y] === ITEM_SLOT[x]));
+  for (const it of g.items) if (!seen.has(it) && !eq.some((x) => ITEM_SLOT[x] === ITEM_SLOT[it])) eq.push(it);
+  S.equip = eq; S.seenItems = [...new Set([...seen, ...g.items])];
+  return eq;
+}
+
+function openSpeciesPicker(g, first) {
+  const cur = S.species || 'bean';
+  showOverlay(`<div class="pick-sp"><div class="r-top"><button class="ob-back" data-close aria-label="닫기">${first ? '' : '←'}</button></div>
+    <h1 class="ob-title">${first ? '누구를 키울까요?' : '키울 캐릭터 고르기'}</h1>
+    <p class="ob-sub">언제든 바꿀 수 있어요. 레벨·경험치·아이템은 그대로 이어져요.</p>
+    <div class="sp-grid">${Object.entries(SPECIES).map(([id, sp]) => `<button class="sp-opt ${id === cur ? 'on' : ''}" data-sp="${id}">
+      ${characterSvg({ species: id, stage: g.stage.id === 'egg' ? 'baby' : g.stage.id, face: 'happy', power: g.stats.power, size: 96 })}<b>${sp.name}</b><small>${sp.kind}</small></button>`).join('')}</div></div>`);
+  $('[data-close]', overlay).addEventListener('click', () => { if (first) { S.species = cur; save(); } closeOverlay(); renderGrow(); });
+  overlay.querySelectorAll('[data-sp]').forEach((b) => b.addEventListener('click', () => {
+    const old = charaName(), wasDefault = !S.charaName || S.charaName === SPECIES[S.species || 'bean'].name;
+    S.species = b.dataset.sp; if (wasDefault) delete S.charaName;
+    save(); closeOverlay(); renderGrow(); toast(`${charaName()}${old !== charaName() ? '(으)로 바꿨어요' : ' 그대로예요'}`);
+  }));
+}
+
 function renderGrow() {
   const g = computeGrowth(S, EXERCISES, now()), md = mood(S, now()), key = todayKey();
-  S.equip ||= g.items.slice(); // 처음엔 얻은 아이템 모두 착용
-  const equip = S.equip.filter((x) => g.items.includes(x));
+  const equip = wornItems(g);
+  const sp = S.species || 'bean';
   const nextStage = STAGES.find((st) => st.from > g.level);
   const q = quests(S, key, dayKind(now()));
   const todayXp = dayXp(S, key).reduce((a, [, v]) => a + v, 0);
-  const name = S.charaName || '근육콩';
+  const name = charaName();
+  const allItems = Object.keys(ITEMS);
   view.innerHTML = `<section class="grow-hero stage-${g.stage.id}">
       <div class="g-top"><span class="g-lv">Lv.${g.level}</span><button class="g-name" data-rename>${name} ✎</button><span class="g-stage">${g.stage.name}</span></div>
       <div class="bubble">${md.text}</div>
-      <button class="chara-btn" data-chara aria-label="캐릭터 누르기">${characterSvg({ stage: g.stage.id, face: md.face, items: equip, power: g.stats.power, flex: flexPose, size: 210 })}</button>
+      <button class="chara-btn" data-chara aria-label="캐릭터 누르기">${characterSvg({ species: sp, stage: g.stage.id, face: md.face, items: equip, power: g.stats.power, flex: flexPose, size: 210 })}</button>
       <div class="xpbar"><i style="width:${g.pct}%"></i></div>
-      <p class="g-xp">${g.into} / ${g.need} XP · 총 ${g.xp} XP${nextStage ? ` · Lv.${nextStage.from}에 <b>${nextStage.name}</b>(으)로 진화` : ''}</p>
+      <p class="g-xp">${g.into} / ${g.need} XP · 다음 레벨까지 ${g.need - g.into} XP${nextStage ? ` · Lv.${nextStage.from}에 <b>${nextStage.name}</b>(으)로 진화` : ''}</p>
+      <button class="g-switch" data-species>🔄 다른 캐릭터 키우기 (${SPECIES[sp].kind})</button>
     </section>
 
     <section class="card"><div class="row"><h2>📋 오늘의 퀘스트</h2><span class="pill">오늘 +${todayXp} XP</span></div>
       <ul class="quests">${q.map((x) => `<li class="${x.done ? 'done' : ''}"><span class="chk">${x.done ? '✔' : ''}</span><span>${x.name}</span><b>+${x.xp}</b></li>`).join('')}</ul>
-      <p class="tip">연속으로 운동하면 하루 최대 +${XP.streakPer * XP.streakCap} XP 보너스! 지금 ${g.counts.curStreak}일 연속</p></section>
+      <p class="tip">연속으로 운동하면 하루 최대 +${XP.streakPer * XP.streakCap} XP 보너스! 지금 ${g.counts.curStreak}일 연속. 레벨이 오를수록 다음 레벨까지 필요한 경험치가 커져요 — 꾸준함이 답!</p></section>
+
+    <section class="card"><h2>🎒 아이템 <small class="sub">${g.items.length}/${allItems.length} · 착용 ${equip.length}/${Object.keys(SLOTS).length}자리</small></h2>
+      <p class="sub">자리(머리·얼굴·목·등·손·발 등)마다 하나씩 착용할 수 있어요. 누르면 착용/해제.</p>
+      <div class="items">${allItems.map((it) => { const own = g.items.includes(it), on = equip.includes(it);
+        return `<button class="item ${on ? 'on' : ''} ${own ? '' : 'lock'}" data-item="${it}" ${own ? '' : 'disabled'}><span>${own ? ITEMS[it].emoji : '🔒'}</span>${ITEMS[it].name}<small>${own ? `${SLOTS[ITEM_SLOT[it]]} · ${on ? '착용 중' : '착용하기'}` : itemSource(it)}</small></button>`; }).join('')}</div></section>
 
     <section class="card"><h2>📊 능력치</h2>
       ${Object.entries(g.stats).map(([k, v]) => `<div class="stat"><span>${STAT_NAMES[k][0]}</span><i><b style="width:${v}%"></b></i><small>${v}</small></div>`).join('')}
       <p class="tip">힘이 오를수록 팔 근육이 커지고, 청년 단계부터 복근이 보여요.</p></section>
 
     <section class="card"><h2>🥚 진화 단계</h2><div class="stages">${STAGES.map((st) => `<div class="st ${g.level >= st.from ? 'on' : ''} ${st.id === g.stage.id ? 'cur' : ''}">
-      <div class="st-pic">${g.level >= st.from ? characterSvg({ stage: st.id, face: 'smile', size: 56 }) : '<span>?</span>'}</div><b>${st.name}</b><small>Lv.${st.from}</small></div>`).join('')}</div></section>
+      <div class="st-pic">${g.level >= st.from ? characterSvg({ species: sp, stage: st.id, face: 'smile', size: 56 }) : '<span>?</span>'}</div><b>${st.name}</b><small>Lv.${st.from}</small></div>`).join('')}</div></section>
 
     <section class="card"><h2>🏅 배지 <small class="sub">${g.badges.length}/${BADGES.length}</small></h2><div class="badges">${BADGES.map((b) => `<div class="badge ${g.badges.includes(b.id) ? 'on' : ''}" title="${b.desc}">
       <span>${g.badges.includes(b.id) ? b.emoji : '🔒'}</span><b>${b.name}</b><small>${b.desc}${b.item ? ` · ${ITEMS[b.item].emoji}` : ''}</small></div>`).join('')}</div></section>
 
-    <section class="card"><h2>📱 바탕화면 위젯</h2>${native ? '<p class="sub">폰 바탕화면 빈 곳을 길게 누르기 → <b>위젯</b> → <b>운동 플래너</b> → <b>근육콩 키우기</b>를 끌어다 놓으면, 캐릭터와 오늘 운동 여부가 바탕화면에 보여요.</p>' : '<p class="sub">위젯은 <b>설치 앱(APK)</b>에서 쓸 수 있어요. 설치 앱이 준비되면 바탕화면에 캐릭터·레벨·오늘 운동 여부가 떠요.</p>'}</section>
-    <section class="card"><h2>🎒 아이템</h2>${g.items.length ? `<div class="items">${g.items.map((it) => `<button class="item ${equip.includes(it) ? 'on' : ''}" data-item="${it}"><span>${ITEMS[it].emoji}</span>${ITEMS[it].name}<small>${equip.includes(it) ? '착용 중' : '착용하기'}</small></button>`).join('')}</div>` : '<p class="sub">배지를 얻으면 아이템이 생겨요. 첫 운동을 하면 머리띠를 받아요!</p>'}</section>`;
+    <section class="card"><h2>📱 바탕화면 위젯</h2>${native ? `<p class="sub">폰 바탕화면 빈 곳을 길게 누르기 → <b>위젯</b> → <b>운동 플래너</b> → <b>캐릭터 키우기</b>를 끌어다 놓으면, 캐릭터와 오늘 운동 여부가 바탕화면에 보여요.</p>` : '<p class="sub">위젯은 <b>설치 앱(APK)</b>에서 쓸 수 있어요. 바탕화면에 캐릭터·레벨·오늘 운동 여부가 떠요.</p>'}</section>`;
   $('[data-chara]', view).addEventListener('click', () => { flexPose = !flexPose; navigator.vibrate?.(30); renderGrow(); });
+  $('[data-species]', view).addEventListener('click', () => openSpeciesPicker(g, false));
   $('[data-rename]', view).addEventListener('click', () => {
     const v = prompt('캐릭터 이름을 지어 주세요', name);
     if (v && v.trim()) { S.charaName = v.trim().slice(0, 10); save(); renderGrow(); }
   });
   view.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
-    const it = b.dataset.item; S.equip = equip.includes(it) ? equip.filter((x) => x !== it) : [...equip, it]; save(); renderGrow();
+    S.equip = toggleEquip(equip, b.dataset.item, ITEM_SLOT); save(); renderGrow();
   }));
+  if (!S.species) openSpeciesPicker(g, true);
 }
 
 // ---------- 러닝·걷기 GPS 기록 ----------
@@ -674,6 +708,17 @@ async function makeMap(el, path = [], { live = false } = {}) {
   } catch { el.innerHTML = '<p class="map-off">지도를 불러오지 못했어요 (인터넷 연결 확인)</p>'; return null; }
 }
 
+// 지도에 내 현재 위치(파란 점 + 오차 범위) 표시. 처음 한 번은 그 자리로 지도를 옮긴다
+function showHere(m, p, follow = true) {
+  if (!m || !p) return;
+  const ll = [p.lat, p.lng];
+  if (!m.here) {
+    m.hereAcc = m.L.circle(ll, { radius: p.acc || 20, color: '#2f7bff', weight: 1, fillColor: '#2f7bff', fillOpacity: 0.12 }).addTo(m.map);
+    m.here = m.L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#2f7bff', fillOpacity: 1 }).addTo(m.map);
+    m.map.setView(ll, 17, { animate: false });
+  } else { m.here.setLatLng(ll); m.hereAcc.setLatLng(ll).setRadius(p.acc || 20); if (follow) m.map.panTo(ll, { animate: false }); }
+}
+
 function runOpts() { S.runOpts = { autoPause: true, ...(S.runOpts || {}) }; return S.runOpts; }
 function strideFor(type) { return S.stride?.[type] || defaultStride(type, S.profile?.height); }
 
@@ -686,6 +731,7 @@ function openRunStart(defType) {
     <div class="ob-options"><button class="ob-opt ${defType !== 'walk' ? 'on' : ''}" data-type="run"><span class="ob-emoji">🏃</span><span><b>러닝</b><small>달리기 · 페이스·1km 구간·최고 기록</small></span></button>
       <button class="ob-opt ${defType === 'walk' ? 'on' : ''}" data-type="walk"><span class="ob-emoji">🚶</span><span><b>걷기</b><small>빠르게 걷기·산책·가벼운 등산</small></span></button></div>
     <div class="seg run-where"><button class="on" data-where="out">🌳 밖에서 (GPS)</button><button data-where="tread">🏠 트레드밀 (실내)</button></div>
+    <div class="rs-map" data-smap></div>
     <div class="gps-ready" data-ready><span class="dot"></span><div><b data-rtitle>GPS 찾는 중…</b><small data-rsub>밖에서 하늘이 보이는 곳에 잠깐 서 있어 주세요</small></div></div>
     <label class="tgl-row" data-aprow><span><b>자동 일시정지</b><small>신호등 등에서 멈추면 시간을 멈춰요</small></span><input type="checkbox" data-autopause ${opts.autoPause ? 'checked' : ''}></label>
     <div class="run-tips" data-tips><p>📍 GPS가 '준비됨'이 되면 출발하세요. 처음 10~20초는 위치가 흔들려요.</p>
@@ -695,7 +741,8 @@ function openRunStart(defType) {
     <div class="run-tips hide" data-ttips><p>👟 휴대폰을 주머니에 넣고 걸음 수 × 보폭으로 거리를 재요.</p>
       <p>🎯 끝나고 기계에 나온 거리를 입력하면 내 보폭을 맞춰서 다음부터 더 정확해져요. <span data-stride></span></p></div>
     <div class="r-bottom"><button class="ob-next blue" data-go-run>시작</button></div></div>`);
-  let type = defType === 'walk' ? 'walk' : 'run', where = 'out', ready = false, stopProbe = null;
+  let type = defType === 'walk' ? 'walk' : 'run', where = 'out', ready = false, stopProbe = null, smap = null, lastFix = null;
+  makeMap($('[data-smap]', overlay), []).then((m) => { smap = m; if (lastFix) showHere(smap, lastFix); });
   const q = (k) => $(`[data-${k}]`, overlay);
   const go = q('go-run');
   function paint(acc) {
@@ -708,13 +755,13 @@ function openRunStart(defType) {
     q('rsub').textContent = ready ? '지금 출발하면 정확하게 기록돼요' : '건물·나무에서 조금 떨어지면 빨리 잡혀요';
     go.textContent = ready ? '시작' : '그냥 시작 (정확도 낮음)';
   }
-  const probe = () => { stopProbe?.(); stopProbe = probeGps(srcs, (p) => paint(p.acc), (m) => { if (q('rsub')) q('rsub').textContent = m; }); };
+  const probe = () => { stopProbe?.(); stopProbe = probeGps(srcs, (p) => { lastFix = p; paint(p.acc); showHere(smap, p); }, (m) => { if (q('rsub')) q('rsub').textContent = m; }); };
   const showStride = () => { q('stride').textContent = `지금 보폭: ${Math.round(strideFor(type) * 100)}cm${S.stride?.[type] ? ' (보정됨)' : ' (키로 추정)'}`; };
   overlay.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => { type = b.dataset.type; overlay.querySelectorAll('[data-type]').forEach((x) => x.classList.toggle('on', x === b)); showStride(); }));
   overlay.querySelectorAll('[data-where]').forEach((b) => b.addEventListener('click', () => {
     where = b.dataset.where; overlay.querySelectorAll('[data-where]').forEach((x) => x.classList.toggle('on', x === b));
     const t = where === 'tread';
-    q('tips').classList.toggle('hide', t); q('ttips').classList.toggle('hide', !t); q('aprow').classList.toggle('hide', t);
+    q('tips').classList.toggle('hide', t); q('ttips').classList.toggle('hide', !t); q('aprow').classList.toggle('hide', t); q('smap').classList.toggle('hide', t);
     if (t) { stopProbe?.(); stopProbe = null; } else probe();
     paint(null); showStride();
   }));
@@ -763,10 +810,9 @@ async function runLive(type, o = {}) {
       if (sn.gpsOk && q('msg').textContent) q('msg').textContent = '';
       if (m && sn.points.length !== lastLen) {
         lastLen = sn.points.length;
-        const ll = sn.points.map((p) => [p.lat, p.lng]);
-        m.line.setLatLngs(ll);
-        if (ll.length) m.map.setView(ll.at(-1), Math.max(m.map.getZoom(), 16), { animate: false });
+        m.line.setLatLngs(sn.points.map((p) => [p.lat, p.lng]));
       }
+      showHere(m, sn.here);
     },
   });
   await tracker.start();

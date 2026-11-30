@@ -10,12 +10,16 @@ export const XP = {
 };
 export const WATER_GOAL = 8; // 250ml × 8 = 2L
 
-// 레벨 n → n+1 에 필요한 경험치: 100, 150, 200 … (누적)
+// 레벨 n → n+1 에 필요한 경험치. 갈수록 많이 필요하다(오래 꾸준히 해야 자람):
+// 100, 158, 232, 322, 428 … Lv.10→11 약 1,300 · Lv.20→21 약 4,300 · Lv.30→31 약 9,000
+export function needFor(level) { const k = level - 1; return Math.round(100 + 50 * k + 8 * k * k); }
 export function levelFromXp(xp) {
-  let level = 1, need = 100, base = 0;
-  while (xp >= base + need) { base += need; level++; need = 100 + (level - 1) * 50; }
+  let level = 1, base = 0;
+  while (xp >= base + needFor(level)) { base += needFor(level); level++; }
+  const need = needFor(level);
   return { level, into: xp - base, need, pct: Math.round(((xp - base) / need) * 100) };
 }
+export function xpForLevel(level) { let t = 0; for (let l = 1; l < level; l++) t += needFor(l); return t; }
 
 export const STAGES = [
   { id: 'egg', name: '알', from: 1, desc: '운동을 하면 알이 따뜻해져요' },
@@ -33,26 +37,41 @@ export const BADGES = [
   { id: 'streak7', emoji: '🗓️', name: '일주일 연속', desc: '7일 연속 운동', test: (s) => s.bestStreak >= 7, item: 'cape' },
   { id: 'streak30', emoji: '🏆', name: '한 달 연속', desc: '30일 연속 운동', test: (s) => s.bestStreak >= 30, item: 'crown' },
   { id: 'w10', emoji: '💪', name: '운동 10회', desc: '운동을 10번 끝냈어요', test: (s) => s.workouts >= 10, item: 'sneakers' },
-  { id: 'w30', emoji: '🥈', name: '운동 30회', desc: '운동을 30번 끝냈어요', test: (s) => s.workouts >= 30 },
-  { id: 'w100', emoji: '🥇', name: '운동 100회', desc: '운동을 100번 끝냈어요', test: (s) => s.workouts >= 100 },
+  { id: 'w30', emoji: '🥈', name: '운동 30회', desc: '운동을 30번 끝냈어요', test: (s) => s.workouts >= 30, item: 'wristband' },
+  { id: 'w100', emoji: '🥇', name: '운동 100회', desc: '운동을 100번 끝냈어요', test: (s) => s.workouts >= 100, item: 'belt' },
   { id: 'fullweek', emoji: '🌟', name: '한 주 완주', desc: '월~토 계획을 모두 해냈어요', test: (s) => s.fullWeeks >= 1, item: 'medal' },
   { id: 'levelup', emoji: '📈', name: '실력 상승', desc: '운동 목표가 처음 올라갔어요', test: (s) => s.levelUps >= 1, item: 'dumbbell' },
   { id: 'warmcool', emoji: '🧘', name: '정석 운동러', desc: '준비·마무리까지 10번 챙겼어요', test: (s) => s.fullSessions >= 10 },
-  { id: 'morning7', emoji: '☀️', name: '아침형 인간', desc: '아침 스트레칭 7번', test: (s) => s.mornings >= 7 },
-  { id: 'recovery3', emoji: '🛁', name: '회복도 실력', desc: '회복 스트레칭 3번', test: (s) => s.recoveries >= 3 },
-  { id: 'water7', emoji: '💧', name: '물 2L 7일', desc: '물 2L를 7일 마셨어요', test: (s) => s.waterDays >= 7 },
+  { id: 'morning7', emoji: '☀️', name: '아침형 인간', desc: '아침 스트레칭 7번', test: (s) => s.mornings >= 7, item: 'sunglasses' },
+  { id: 'recovery3', emoji: '🛁', name: '회복도 실력', desc: '회복 스트레칭 3번', test: (s) => s.recoveries >= 3, item: 'scarf' },
+  { id: 'water7', emoji: '💧', name: '물 2L 7일', desc: '물 2L를 7일 마셨어요', test: (s) => s.waterDays >= 7, item: 'bottle' },
   { id: 'meal7', emoji: '🍽️', name: '식단 일기 7일', desc: '7일 동안 식사를 기록했어요', test: (s) => s.mealDays >= 7 },
   { id: 'comeback', emoji: '💫', name: '다시 일어서기', desc: '건너뛴 다음 날 다시 운동', test: (s) => s.comebacks >= 1 },
-  { id: 'run1', emoji: '🏃', name: '첫 러닝', desc: 'GPS로 처음 달리기·걷기를 기록했어요', test: (s) => s.runs >= 1 },
-  { id: 'run5k', emoji: '🎽', name: '5km 완주', desc: '한 번에 5km를 움직였어요', test: (s) => s.longestRun >= 5000 },
+  { id: 'run1', emoji: '🏃', name: '첫 러닝', desc: 'GPS로 처음 달리기·걷기를 기록했어요', test: (s) => s.runs >= 1, item: 'cap' },
+  { id: 'run5k', emoji: '🎽', name: '5km 완주', desc: '한 번에 5km를 움직였어요', test: (s) => s.longestRun >= 5000, item: 'headphones' },
   { id: 'run50', emoji: '🗺️', name: '누적 50km', desc: '기록한 거리가 50km를 넘었어요', test: (s) => s.runKm >= 50 },
   { id: 'kg1', emoji: '⚖️', name: '첫 1kg', desc: '시작보다 1kg 감량', test: (s) => s.lostKg >= 1 },
-  { id: 'kg5', emoji: '🎯', name: '5kg 감량', desc: '시작보다 5kg 감량', test: (s) => s.lostKg >= 5 },
+  { id: 'kg5', emoji: '🎯', name: '5kg 감량', desc: '시작보다 5kg 감량', test: (s) => s.lostKg >= 5, item: 'trophy' },
 ];
 export const ITEMS = {
-  headband: { name: '머리띠', emoji: '🎀' }, sneakers: { name: '운동화', emoji: '👟' }, dumbbell: { name: '덤벨', emoji: '🏋️' },
-  cape: { name: '망토', emoji: '🦸' }, medal: { name: '메달', emoji: '🏅' }, crown: { name: '왕관', emoji: '👑' },
+  headband: { name: '머리띠', emoji: '🎀' }, cap: { name: '러닝 모자', emoji: '🧢' }, crown: { name: '왕관', emoji: '👑' },
+  halo: { name: '빛나는 링', emoji: '😇' }, sunglasses: { name: '선글라스', emoji: '🕶️' }, headphones: { name: '헤드폰', emoji: '🎧' },
+  medal: { name: '메달', emoji: '🏅' }, scarf: { name: '목도리', emoji: '🧣' }, cape: { name: '망토', emoji: '🦸' }, wings: { name: '날개', emoji: '🪽' },
+  dumbbell: { name: '덤벨', emoji: '🏋️' }, bottle: { name: '물병', emoji: '🧴' }, trophy: { name: '트로피', emoji: '🏆' },
+  wristband: { name: '손목 밴드', emoji: '⌚' }, belt: { name: '챔피언 벨트', emoji: '🥋' }, sneakers: { name: '운동화', emoji: '👟' },
 };
+// 레벨로 얻는 아이템
+export const LEVEL_ITEMS = [{ level: 15, item: 'wings' }, { level: 26, item: 'halo' }];
+// 아이템을 어디서 얻는지 (잠긴 아이템 안내용)
+export function itemSource(id) {
+  const b = BADGES.find((x) => x.item === id); if (b) return `배지 '${b.name}'`;
+  const l = LEVEL_ITEMS.find((x) => x.item === id); return l ? `Lv.${l.level}` : '';
+}
+// 착용 토글: 같은 자리의 다른 아이템은 벗는다
+export function toggleEquip(equip, id, slotOf) {
+  if (equip.includes(id)) return equip.filter((x) => x !== id);
+  return [...equip.filter((x) => slotOf[x] !== slotOf[id]), id];
+}
 
 const prevDay = (key) => { const [y, m, d] = key.split('-').map(Number); return dateKey(new Date(y, m - 1, d - 1)); };
 
@@ -125,7 +144,7 @@ export function computeGrowth(S, EX, today = new Date()) {
   const lv = levelFromXp(xp);
   const stage = stageOf(lv.level);
   const badges = BADGES.filter((b) => b.test(st)).map((b) => b.id);
-  const items = BADGES.filter((b) => b.item && badges.includes(b.id)).map((b) => b.item);
+  const items = [...BADGES.filter((b) => b.item && badges.includes(b.id)).map((b) => b.item), ...LEVEL_ITEMS.filter((x) => lv.level >= x.level).map((x) => x.item)];
   // 능력치 (0~100): 힘=근력 횟수, 체력=걷기 횟수, 유연성=스트레칭 횟수, 꾸준함=최고 연속
   const stat = (n, full) => Math.min(100, Math.round((n / full) * 100));
   const stats = { power: stat(st.strength, 40), stamina: stat(st.cardio + st.runs, 40), flex: stat(st.stretches, 80), grit: stat(st.bestStreak, 30) };

@@ -39,12 +39,12 @@ export function createTracker({ type = 'run', kg = null, sources = webSources, a
   const startedAt = Date.now();
   const pipe = createPipeline({ type, autoPause: autoPause && !treadmill, startT: startedAt });
   const ps = pipe.state;
-  const st = { type, treadmill, steps: 0, gpsOk: false, acc: null, km: 0 };
+  const st = { type, treadmill, steps: 0, gpsOk: false, acc: null, km: 0, here: null };
   let geoId = null, stepSrc = null, timer = null, wake = null, stepBase = 0;
   const paused = () => ps.manual || ps.auto;
 
   function onPoint(p) {
-    st.acc = p.acc; st.gpsOk = p.acc <= 35;
+    st.acc = p.acc; st.gpsOk = p.acc <= 35; st.here = { lat: p.lat, lng: p.lng, acc: p.acc };
     const ev = pipe.feed(p);
     if (ev === 'km') onKm?.(ps.km, lastKmPace());
     if (ev === 'autopause' || ev === 'autoresume') { onPause?.(ev); onTick?.(snapshot()); }
