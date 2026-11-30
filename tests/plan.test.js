@@ -66,7 +66,7 @@ test('이번 주 건너뜀 횟수와 알림 지남 판정', () => {
 });
 
 import { MUSCLES, bodyMapSvg, regionsOf } from '../src/bodymap.js';
-test('모든 운동에 자극 부위가 있고, 몸 그림에 그 부위가 그려진다', () => {
+test('모든 운동에 자극 부위가 있고, 근육 지도에 그 부위가 그려진다', () => {
   const drawn = new Set([...regionsOf('front'), ...regionsOf('back')]);
   for (const [id, ex] of Object.entries(EXERCISES)) {
     assert.ok(ex.muscles.primary.length >= 1, id);
@@ -95,4 +95,17 @@ test('예약 알림: 완료한 날·쉬는 날 제외, 지난 시간 제외, id 
   assert.equal(new Set(s.map((n) => n.id)).size, s.length);
   assert.ok(s.every((n) => n.id < 2 ** 31));
   assert.ok(s.some((n) => n.id === notifId(new Date(2026, 11, 1), 'morning')));
+});
+
+import { GUIDE } from '../src/guide-content.js';
+test('운동 설명서: 모든 운동에 준비 자세·포인트·실수·변형이 있고, 그림 근육 표시는 주/보조 근육 안에 있다', () => {
+  for (const [id, ex] of Object.entries(EXERCISES)) {
+    const g = GUIDE[id];
+    assert.ok(g && g.about && g.setup.length && g.points.length && g.mistakes.length && g.variations.length, id);
+    for (const [m, cx, cy] of g.hl || []) {
+      assert.ok([...ex.muscles.primary, ...ex.muscles.secondary].includes(m), `${id}:${m}`);
+      assert.ok(cx > 0 && cx < 512 && cy > 0 && cy < 512);
+    }
+    if (ex.art) assert.ok(g.hl?.length, id + ' 그림 표시');
+  }
 });

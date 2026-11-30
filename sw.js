@@ -1,5 +1,5 @@
-const CACHE = 'wp-v4';
-const FILES = ['./', 'index.html', 'src/styles.css', 'src/app.js', 'src/plan.js', 'src/exercises.js', 'src/figure.js', 'src/bodymap.js', 'src/profile.js', 'src/onboarding.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
+const CACHE = 'wp-v5';
+const FILES = ['./', 'index.html', 'src/styles.css', 'src/app.js', 'src/plan.js', 'src/exercises.js', 'src/figure.js', 'src/bodymap.js', 'src/profile.js', 'src/onboarding.js', 'src/muscle-data.js', 'src/guide-content.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'art/squat/frame-1.svg', 'art/squat/frame-2.svg', 'art/squat/frame-3.svg', 'art/pushup/frame-1.svg', 'art/pushup/frame-2.svg', 'art/pushup/frame-3.svg', 'art/pushup-knee/frame-1.svg', 'art/pushup-knee/frame-2.svg', 'art/pushup-knee/frame-3.svg', 'art/bridge/frame-1.svg', 'art/bridge/frame-2.svg', 'art/bridge/frame-3.svg', 'art/superman/frame-1.svg', 'art/superman/frame-2.svg', 'art/superman/frame-3.svg', 'art/plank/frame-1.svg', 'art/plank/frame-2.svg', 'art/plank/frame-3.svg', 'art/walk/frame-1.svg', 'art/walk/frame-2.svg', 'art/walk/frame-3.svg', 'art/chest/frame-1.svg', 'art/chest/frame-2.svg', 'art/chest/frame-3.svg', 'art/catcow/frame-1.svg', 'art/catcow/frame-2.svg', 'art/catcow/frame-3.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {

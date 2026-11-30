@@ -17,4 +17,7 @@
 | art/chest | doorway-chest-stretch |
 | art/catcow | cat-cow-stretch |
 
-앞·뒤 근육 몸 그림(`src/bodymap.js`)은 이 프로젝트에서 직접 만든 것이다.
+(이전의 단순 몸 그림은 WORKOUT-007에서 아래 근육 지도로 교체됨)
+
+## 근육 지도 좌표
+`src/muscle-data.js`의 앞·뒤 근육 다각형 좌표는 [react-body-highlighter](https://github.com/giavinh79/react-body-highlighter) 2.0.5에서 가져왔다. MIT License, Copyright (c) 2020 GV79. 근육 이름만 이 앱 기준으로 바꿨다. 사람 그림 위 빨간 근육 표시(`src/guide-content.js`의 hl 좌표)는 이 프로젝트에서 직접 그린 것이다.
