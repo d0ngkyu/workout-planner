@@ -75,3 +75,4 @@
 - 위젯: GrowWidgetPlugin/GrowWidgetProvider(Java, 플래너 위젯 방식 참고), 캐릭터 PNG 12장(scripts/widget-images.mjs), 레벨·경험치 막대·기분·오늘 운동 여부·연속 일수, 누르면 앱 열림. 앱 버전 0.2.0(code2). Actions Android APK #17 빌드 성공(서명 전). 실제 기기 위젯 표시는 서명·설치 후 확인 필요.
 - 버그 수정: 자동 백업 변수 초기화 순서 때문에 첫 실행이 멈추던 문제를 브라우저 검사로 발견·수정. 설정 화면 가로 넘침 수정.
 - 검증: npm test 29개, 헤드리스 Chrome 전체 시나리오(음식 검색 합계·헬스장 전환·주간 리포트·백업 칸 포함) 통과.
+- 배포 완료: main 1bcc9f2 Pages 배포 후 공개 src/report.js 원격 조회 확인. 배포 잠금 해제.
