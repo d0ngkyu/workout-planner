@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.d0ngkyu.workout",
+  "appName": "운동 플래너",
+  "webDir": "www",
+  "android": { "allowMixedContent": false },
+  "plugins": { "LocalNotifications": { "smallIcon": "ic_stat_workout", "iconColor": "#ff7a3d" } }
+}

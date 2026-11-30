@@ -77,3 +77,22 @@ test('모든 운동에 자극 부위가 있고, 몸 그림에 그 부위가 그�
     for (const m of ex.muscles.primary) assert.match(svg, new RegExp(`class="mp" data-m="${m}"`));
   }
 });
+
+import { buildSchedule, notifId } from '../src/schedule.js';
+const base = { log: {}, morning: {}, settings: { remindAt: '22:00', morningAt: '07:10', notify: true } };
+test('예약 알림: 월요일 아침 9시 기준 오늘 22:00부터 30분 간격 5번', () => {
+  const now = new Date(2026, 10, 30, 9, 0);
+  const today = buildSchedule(base, now, 1);
+  assert.deepEqual(today.map((n) => (n.at - new Date(2026, 10, 30)) / 60000), [1320, 1350, 1380, 1410, 1440]);
+  assert.ok(today[0].title.includes('운동할 시간'));
+});
+test('예약 알림: 완료한 날·쉬는 날 제외, 지난 시간 제외, id 겹치지 않음', () => {
+  const now = new Date(2026, 10, 30, 22, 40);
+  const s = buildSchedule({ ...base, log: { '2026-12-01': { status: 'done' } } }, now, 7);
+  assert.equal(s.filter((n) => n.at >= now && n.at <= new Date(2026, 11, 1, 0, 0)).length, 3); // 23:00, 23:30, 00:00
+  assert.ok(!s.some((n) => n.at.getDate() === 1 && n.at.getHours() >= 22)); // 화 완료
+  assert.ok(!s.some((n) => n.at.getDate() === 6 && n.at.getHours() >= 22)); // 일 휴식
+  assert.equal(new Set(s.map((n) => n.id)).size, s.length);
+  assert.ok(s.every((n) => n.id < 2 ** 31));
+  assert.ok(s.some((n) => n.id === notifId(new Date(2026, 11, 1), 'morning')));
+});
