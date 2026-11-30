@@ -99,3 +99,4 @@
 ## WORKOUT-012 · 2026-11-30 · Claude (개발+배포)
 - 요청: 폰에서 서명하는 법. 정식 키는 PC에만 두는 원칙이고 이 환경은 GitHub 비밀 저장소 접근 불가(403) → 사용자 결정: 임시 서명 버전 먼저.
 - android.yml: main 빌드 때 assembleDebug(디버그 키 서명) → 릴리스 test-build(프리릴리스)에 apk 올림. 권한 contents: write. 정식 서명 절차(ANDROID.md)는 그대로.
+- 결과: Actions #46357839323 성공, 릴리스 test-build에 workout-planner-test-0.4.0.apk(5.8MB) 올라감(REST API로 확인). 실기기 설치는 사용자 확인 필요.
