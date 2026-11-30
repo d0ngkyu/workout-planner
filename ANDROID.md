@@ -13,3 +13,8 @@
 
 ## 배포
 서명된 APK는 GitHub Pages `downloads/`에 올리고 설치 안내 페이지를 둔다(첫 서명 때 추가 예정).
+
+## 임시 서명 설치 파일 (WORKOUT-012, 정식 키 생기기 전까지)
+- main에 올라가면 Actions가 디버그 키로 서명한 APK를 만들어 릴리스 `test-build`에 올린다: https://github.com/d0ngkyu/workout-planner/releases/tag/test-build
+- 디버그 키는 빌드마다 새로 생겨서 업데이트는 덮어 설치가 안 됨 → 기존 앱 삭제 후 설치. 삭제 전 자동 백업 로그인으로 기록 보존.
+- 정식 키(workout.p12, PC)로 바꿀 때도 한 번은 삭제 후 설치가 필요하다. 그 뒤로는 덮어 설치 가능.
