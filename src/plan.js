@@ -2,11 +2,21 @@
 import { EXERCISES } from './exercises.js';
 
 export const ROUTINES = {
-  strength: { title: '근력 운동', minutes: 35, items: ['squat', 'pushup', 'bridge', 'superman', 'plank'] },
-  cardio: { title: '걷기 + 자세 스트레칭', minutes: 30, items: ['walk20', 'chest', 'chintuck', 'catcow'] },
-  outdoor: { title: '야외 걷기', minutes: 50, items: ['walk45'] },
-  rest: { title: '쉬는 날', minutes: 0, items: [] },
+  strength: { title: '근력 운동', minutes: 35, items: ['squat', 'pushup', 'bridge', 'superman', 'plank'],
+    warmup: ['armcircle', 'catcow', 'legswing', 'highknee'], cooldown: ['quadstretch', 'hamstring', 'hipflexor', 'shoulder', 'child'] },
+  cardio: { title: '걷기 + 자세 스트레칭', minutes: 30, items: ['walk20', 'chest', 'chintuck', 'catcow'],
+    warmup: ['armcircle', 'legswing'], cooldown: ['calfstretch', 'quadstretch', 'hamstring'] },
+  outdoor: { title: '야외 걷기', minutes: 50, items: ['walk45'], warmup: ['armcircle', 'legswing'], cooldown: ['calfstretch', 'quadstretch', 'hamstring', 'hipflexor'] },
+  rest: { title: '쉬는 날', minutes: 0, items: [], warmup: [], cooldown: [] },
 };
+// 쉬는 날·근육통 있는 날 하는 회복 스트레칭 (선택, 약 10분)
+export const RECOVERY = ['catcow', 'child', 'hipflexor', 'hamstring', 'quadstretch', 'shoulder', 'chest', 'calfstretch'];
+// 대략적인 시간(분)
+export function phaseMinutes(ids, EX) {
+  let sec = 0;
+  for (const id of ids) { const e = EX[id]; sec += (e.unit === '초' ? e.start : e.unit === '분' ? e.start * 60 : e.start * 3) * e.sets + (e.rest || 0) * (e.sets - 1) + 10; }
+  return Math.max(1, Math.round(sec / 60));
+}
 // 일=0 … 토=6
 export const WEEK = { 0: 'rest', 1: 'strength', 2: 'cardio', 3: 'strength', 4: 'cardio', 5: 'strength', 6: 'outdoor' };
 export const MORNING = ['chest', 'chintuck'];

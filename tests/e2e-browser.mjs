@@ -48,14 +48,19 @@ check((await page.textContent('.p-sky')).includes('0.5'), '물 0.5L');
 // 운동
 await page.click('[data-routine] >> nth=0'); await page.waitForSelector('.rcard'); await shot('routine'); await page.click('[data-go-start]');
 await page.clock.runFor(60000);
-for (let g = 0; g < 40; g++) {
+for (let g = 0; g < 160; g++) {
   if (await page.isVisible('text=오늘 운동 완료!') && await page.isVisible('[data-close]')) break;
   if (await page.isVisible('[data-done]')) { await page.click('[data-done]'); await page.clock.runFor(30000); continue; }
   if (await page.isVisible('[data-skiprest]')) { await page.click('[data-skiprest]'); continue; }
-  if (await page.isVisible('[data-go]')) { await page.click('[data-go]'); await page.clock.runFor(21000); continue; }
+  if (await page.isVisible('[data-go]:not([disabled])')) { await page.click('[data-go]'); await page.clock.runFor(61000); continue; }
   await page.clock.runFor(500);
 }
+await shot('celebrate');
+check((await page.textContent('.xp-gain')).includes('XP'), '경험치 표시');
 await page.click('[data-close]');
+const st2 = await page.evaluate(() => JSON.parse(localStorage.getItem('wp:v1')));
+check(st2.log['2026-11-30'].warm && st2.log['2026-11-30'].cool, '준비·마무리 완료 기록');
+check(st2.log['2026-11-30'].results.squat?.length === 3 && !st2.log['2026-11-30'].results.armcircle, '본 운동만 진행도 기록');
 const act = await page.textContent('.p-green');
 check(!act.includes('0분') || act.includes('분'), '활동 분'); check(/[1-9]\d*kcal/.test(act), '소모 칼로리 > 0: ' + act.replace(/\s+/g, ' '));
 await page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-home-full.png`, fullPage: true });
@@ -65,11 +70,26 @@ check((await page.textContent('.p-orange')).includes('89.4'), '체중 수정'); 
 // 날짜 이동
 await page.click('[data-day="-1"]'); check((await page.textContent('.daybar')).includes('11.29'), '어제로 이동'); await shot('yesterday');
 await page.click('[data-day="1"]');
-await page.click('[data-tab=history]'); await page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-history.png`, fullPage: true });
+await page.click('[data-tab=grow]'); await page.waitForSelector('.grow-hero'); await page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-grow.png`, fullPage: true });
+check((await page.textContent('.grow-hero')).includes('Lv.'), '레벨 표시'); check(await page.isVisible('.badge.on'), '첫 배지');
+await page.click('[data-chara]'); await page.click('[data-tab=history]'); await page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-history.png`, fullPage: true });
 await page.click('[data-tab=settings]'); await shot('settings');
 await page.reload(); await page.waitForSelector('.panel');
 check(!(await page.isVisible('.ob-title')), '재방문 시 첫 설정 안 뜸');
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 check(!overflow, '가로 넘침 없음');
+// 일요일 회복 스트레칭
+await page.clock.setSystemTime(new Date(2026, 11, 6, 15)); await page.setViewportSize({ width: 390, height: 844 }); await page.reload(); await page.waitForSelector('.panel');
+await page.click('[data-recovery]');
+for (let g = 0; g < 150; g++) {
+  if (await page.isVisible('.celebrate')) break;
+  if (await page.isVisible('[data-done]')) { await page.click('[data-done]'); continue; }
+  if (await page.isVisible('[data-skiprest]')) { await page.click('[data-skiprest]'); continue; }
+  if (await page.isVisible('[data-go]:not([disabled])')) { await page.click('[data-go]'); await page.clock.runFor(61000); continue; }
+  await page.clock.runFor(500);
+}
+await page.screenshot({ path: `${out}/99-recovery-end.png` });
+check(await page.isVisible('text=회복 스트레칭 끝!'), '회복 스트레칭 완료');
+await page.click('[data-close]');
 console.log(errors.length ? 'ERRORS\n' + errors.join('\n') : 'ALL OK');
 await browser.close();

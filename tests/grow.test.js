@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { levelFromXp, stageOf, computeGrowth, mood, quests, dayXp, XP } from '../src/grow.js';
+import { EXERCISES } from '../src/exercises.js';
+
+test('레벨: 100, 250, 450 … 에서 오른다', () => {
+  assert.equal(levelFromXp(0).level, 1); assert.equal(levelFromXp(99).level, 1);
+  assert.equal(levelFromXp(100).level, 2); assert.equal(levelFromXp(250).level, 3); assert.equal(levelFromXp(449).level, 3);
+  assert.equal(levelFromXp(450).level, 4);
+  assert.equal(levelFromXp(125).pct, 17);
+});
+test('진화 단계', () => {
+  assert.equal(stageOf(1).id, 'egg'); assert.equal(stageOf(3).id, 'baby'); assert.equal(stageOf(11).id, 'teen'); assert.equal(stageOf(30).id, 'legend');
+});
+test('하루 경험치 내역과 합계', () => {
+  const S = { log: { '2026-11-30': { status: 'done', kind: 'strength', warm: true, cool: true } }, morning: { '2026-11-30': true },
+    meals: { '2026-11-30': { lunch: { kcal: 500 }, dinner: { kcal: 600 } } }, water: { '2026-11-30': 8 }, weights: { '2026-11-30': 90 }, levels: {} };
+  const items = dayXp(S, '2026-11-30');
+  assert.equal(items.reduce((a, [, v]) => a + v, 0), 100 + 15 + 15 + 20 + 10 + 10 + 10);
+  const g = computeGrowth(S, EXERCISES, new Date(2026, 10, 30, 23));
+  assert.equal(g.xp, 180 + XP.streakPer); // 첫날 연속 보너스 1×5
+  assert.ok(g.badges.includes('first')); assert.ok(g.items.includes('headband'));
+});
+test('연속·한 주 완주·다시 일어서기 배지', () => {
+  const log = {};
+  for (const d of [23, 24, 25, 26, 27, 28]) log[`2026-11-${d}`] = { status: 'done', kind: 'strength' }; // 월~토
+  log['2026-12-01'] = { status: 'skipped', reason: '귀찮아요' };
+  log['2026-12-02'] = { status: 'done', kind: 'cardio' };
+  const g = computeGrowth({ log, levels: {} }, EXERCISES, new Date(2026, 11, 2, 23));
+  assert.equal(g.counts.bestStreak, 6); assert.equal(g.counts.fullWeeks, 1); assert.equal(g.counts.comebacks, 1);
+  assert.ok(g.badges.includes('fullweek') && g.badges.includes('streak3') && g.badges.includes('comeback'));
+  assert.equal(g.counts.curStreak, 1);
+});
+test('운동 목표 상승과 감량', () => {
+  const g = computeGrowth({ log: {}, levels: { squat: 16, pushup: 8 }, profile: { weight: 90 }, weights: { '2026-11-01': 90, '2026-11-30': 88.8 } }, EXERCISES);
+  assert.equal(g.counts.levelUps, 2); assert.equal(g.counts.lostKg, 1.2); assert.ok(g.badges.includes('kg1') && g.badges.includes('levelup'));
+});
+test('기분과 오늘의 퀘스트', () => {
+  const S = { log: { '2026-11-27': { status: 'done' } } };
+  assert.equal(mood(S, new Date(2026, 10, 30, 10)).face, 'meh'); // 토 하나 놓침
+  assert.equal(mood({ log: { '2026-11-26': { status: 'done' } } }, new Date(2026, 10, 30, 10)).face, 'sad'); // 금·토 놓침
+  assert.equal(mood({ log: { '2026-11-30': { status: 'done' } } }, new Date(2026, 10, 30)).face, 'happy');
+  assert.equal(mood({}, new Date(2026, 11, 6)).face, 'calm'); // 일요일
+  const q = quests({ log: {}, water: { '2026-11-30': 8 } }, '2026-11-30', 'strength');
+  assert.ok(q.find((x) => x.name.startsWith('물')).done); assert.equal(q[0].done, false);
+});

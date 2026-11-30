@@ -1,8 +1,10 @@
 import { EXERCISES, videoLink } from './exercises.js';
-import { ROUTINES, MORNING, DAY_NAMES, dayKind, dateKey, defaultLevels, applyProgress, streakDays, skipsThisWeek, isOverdue } from './plan.js';
+import { ROUTINES, RECOVERY, phaseMinutes, MORNING, DAY_NAMES, dayKind, dateKey, defaultLevels, applyProgress, streakDays, skipsThisWeek, isOverdue } from './plan.js';
 import { mountArt } from './figure.js';
 import { MUSCLES, bodyMapSvg, artHighlight, short } from './bodymap.js';
 import { GUIDE } from './guide-content.js';
+import { computeGrowth, mood, quests, dayXp, STAGES, BADGES, ITEMS, XP } from './grow.js';
+import { characterSvg } from './character.js';
 import { targetKcal, macros, bmi, bmiLabel, burnKcal, dayTotals, mealKcal, latestWeight, MEALS, weeksToGoal, levelTargets, LEVELS } from './profile.js';
 import { startOnboarding, goalCardHtml, curveSvg } from './onboarding.js';
 
@@ -58,7 +60,7 @@ const todayKey = () => dateKey(now());
 
 // ---------- 탭 ----------
 let tab = 'today';
-const TITLES = { today: '오늘', guide: '운동 자세', history: '기록', settings: '설정' };
+const TITLES = { today: '오늘', guide: '운동 자세', grow: '키우기', history: '기록', settings: '설정' };
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(); }));
 
 function render() {
@@ -66,7 +68,9 @@ function render() {
   $('#title').textContent = TITLES[tab];
   const st = streakDays(S.log, now());
   $('#streak').textContent = st ? `🔥 ${st}일 연속` : '';
-  ({ today: renderToday, guide: renderGuide, history: renderHistory, settings: renderSettings })[tab]();
+  ({ today: renderToday, guide: renderGuide, grow: renderGrow, history: renderHistory, settings: renderSettings })[tab]();
+  const g = computeGrowth(S, EXERCISES, now());
+  const gb = document.querySelector('[data-tab=grow]'); if (gb) gb.firstChild.textContent = g.stage.id === 'egg' ? '🥚' : '🌱';
   window.scrollTo(0, 0);
 }
 
@@ -106,7 +110,8 @@ function renderToday() {
   // 1) 오늘 운동
   const overdue = isToday && isOverdue(S.log, d, S.settings.remindAt);
   let work;
-  if (k === 'rest') work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2></div><div class="p-hero">😴</div><p class="p-big">쉬는 날</p><p class="p-sub center">근육은 쉬는 동안 자라요. 푹 쉬어요.</p>`;
+  if (k === 'rest') work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2></div><div class="p-hero">😴</div><p class="p-big">쉬는 날</p><p class="p-sub center">근육은 쉬는 동안 자라요. 푹 쉬어요.</p>
+    ${S.recovery?.[key] ? '<p class="p-line">🛁 회복 스트레칭 완료 ✅</p>' : isToday ? `<button class="pbtn light" data-recovery>🛁 회복 스트레칭 ${phaseMinutes(RECOVERY, EXERCISES)}분 (선택 · +${XP.recovery} XP)</button>` : ''}`;
   else if (entry?.status === 'done') work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">완료 ✅</span></div><p class="p-big">${r.title}</p><p class="p-sub center">${entry.mini ? '5분 버전 · ' : ''}${entry.minutes ? `${entry.minutes}분 · ` : ''}잘했어요!</p>${itemList(r.items)}`;
   else if (entry?.status === 'skipped') work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">건너뜀</span></div><p class="p-big">${r.title}</p><p class="p-sub center">이유: ${entry.reason}</p>${isToday ? '<button class="pbtn light" data-undo>그래도 지금 할래요</button>' : ''}`;
   else work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">${DAY_NAMES[d.getDay()]}요일 · ${r.minutes}분</span></div>
@@ -170,6 +175,7 @@ function renderToday() {
   $('[data-undo]', view)?.addEventListener('click', () => { delete S.log[todayKey()]; save(); startSession(r.items, 'main'); });
   $('[data-onboard]', view)?.addEventListener('click', openOnboarding);
   view.querySelectorAll('[data-routine]').forEach((x) => x.addEventListener('click', () => openRoutine(d)));
+  $('[data-recovery]', view)?.addEventListener('click', () => startSession(RECOVERY, 'recovery'));
   $('[data-weight]', view).addEventListener('click', () => editWeight(key));
   view.querySelectorAll('[data-meal]').forEach((x) => x.addEventListener('click', () => editMeal(key, x.dataset.meal)));
   view.querySelectorAll('[data-water]').forEach((x) => x.addEventListener('click', () => {
@@ -190,17 +196,25 @@ function openRoutine(d = now()) {
   const secondary = [...new Set(r.items.flatMap((id) => EXERCISES[id].muscles.secondary))].filter((m) => !primary.includes(m));
   const kg = curWeight(), kcal = burnKcal(k, kg, r.minutes);
   const lv = LEVELS.find((l) => l.id === S.profile?.level);
-  const cards = r.items.map((id) => { const ex = EXERCISES[id]; return `<button class="rcard" data-ex="${id}">
+  const card = (id) => { const ex = EXERCISES[id]; return `<button class="rcard ${ex.phase ? 'small' : ''}" data-ex="${id}">
       <span class="rthumb">${ex.art ? artHighlight(ex.art, GUIDE[id]?.hlFrame, GUIDE[id]?.hl, ex.muscles) : '<span class="noart">🧍</span>'}<i>?</i></span>
       <span class="rinfo"><b>${ex.name}</b><span>${ex.sets > 1 ? `${ex.sets} 세트 × ${target(id)}${ex.unit}` : `${target(id)}${ex.unit}`}</span>
-      <small>${ex.muscles.primary.map(short).join(' · ')}</small></span></button>`; }).join('');
+      <small>${ex.muscles.primary.map(short).join(' · ')}</small></span></button>`; };
+  const cards = r.items.map(card).join('');
+  const wm = phaseMinutes(r.warmup, EXERCISES), cm = phaseMinutes(r.cooldown, EXERCISES);
   showOverlay(`<div class="routine">
     <div class="r-top"><button class="ob-back" data-close aria-label="뒤로">←</button></div>
     <div class="r-hero"><div><p class="r-day">${DAY_NAMES[d.getDay()]}요일</p><h1 class="r-title">${r.title}</h1><span class="r-tag">${PART_TAG([...primary, ...secondary])}</span></div>
       <div class="r-body">${bodyMapSvg({ primary, secondary })}</div></div>
-    <div class="r-info"><div><small>예상 시간</small><b>${r.minutes}분</b></div><div><small>소모 칼로리</small><b>${kg ? `약 ${kcal}kcal` : '-'}</b></div><div><small>레벨</small><b>${lv ? lv.label : '초급'}</b></div></div>
-    <h2 class="r-count">운동 ${r.items.length}개</h2>
+    <div class="r-info"><div><small>예상 시간</small><b>${r.minutes + wm + cm}분</b></div><div><small>소모 칼로리</small><b>${kg ? `약 ${kcal}kcal` : '-'}</b></div><div><small>레벨</small><b>${lv ? lv.label : '초급'}</b></div></div>
+    <h2 class="r-count">🔥 준비 운동 <small>약 ${wm}분 · +${XP.warm} XP</small></h2>
+    <p class="r-why">몸을 데우고 관절을 깨워 부상을 줄이고, 본 운동이 더 잘 돼요.</p>
+    <div class="r-list">${r.warmup.map(card).join('')}</div>
+    <h2 class="r-count">💪 본 운동 ${r.items.length}개 <small>+${XP.workout} XP</small></h2>
     <div class="r-list">${cards}</div>
+    <h2 class="r-count">🧘 마무리 스트레칭 <small>약 ${cm}분 · +${XP.cool} XP</small></h2>
+    <p class="r-why">쓴 근육을 늘려 굳지 않게 하고, 심박을 천천히 내려요.</p>
+    <div class="r-list">${r.cooldown.map(card).join('')}</div>
     <p class="tip center">카드를 누르면 자세 설명을 볼 수 있어요</p>
     <div class="r-bottom">${isToday && !entry ? '<button class="ob-next blue" data-go-start>시작</button>' : `<button class="ob-next" data-close>${entry?.status === 'done' ? '오늘 완료 ✅' : '닫기'}</button>`}</div></div>`);
   overlay.querySelectorAll('[data-close]').forEach((x) => x.addEventListener('click', closeOverlay));
@@ -359,24 +373,45 @@ function openGuide(id, back = null) {
   $('[data-close]', overlay).addEventListener('click', () => (back ? back() : closeOverlay()));
 }
 function renderGuide() {
-  const groups = [['💪 근력 (월·수·금)', ROUTINES.strength.items], ['🧘 자세 교정·스트레칭', ['chest', 'chintuck', 'catcow']], ['🚶 걷기', ['walk20', 'walk45']]];
-  view.innerHTML = groups.map(([t, ids]) => `<div class="card"><h2>${t}</h2><ul class="list">${ids.map((id) => `<li><button data-ex="${id}">${EXERCISES[id].name}<br><span class="sub">${EXERCISES[id].muscles.primary.map(short).join(' · ')}</span></button><span class="pill">${amount(id)}</span></li>`).join('')}</ul></div>`).join('') +
+  const groups = [['💪 근력 (월·수·금)', ROUTINES.strength.items], ['🔥 준비 운동 (운동 전)', ['armcircle', 'catcow', 'legswing', 'highknee']],
+    ['🧘 마무리 스트레칭 (운동 후)', ['quadstretch', 'hamstring', 'hipflexor', 'shoulder', 'calfstretch', 'child']], ['🧍 자세 교정', ['chest', 'chintuck']], ['🚶 걷기', ['walk20', 'walk45']]];
+  const recov = `<div class="card recov"><h2>🛁 회복 방법</h2><p class="sub">근육은 운동할 때가 아니라 쉬는 동안 자라요.</p>
+    <details><summary>😴 잠: 하루 7시간 이상</summary><p>잠잘 때 성장호르몬이 나와 근육이 회복돼요. 운동은 잠들기 1시간 전까지 끝내는 게 좋아요.</p></details>
+    <details><summary>🍗 단백질: 끼니마다 손바닥 하나</summary><p>근육 회복에는 단백질이 필요해요. 닭가슴살·계란·두부·생선·우유 등을 끼니마다 조금씩 나눠 드세요. 운동 후 1~2시간 안에 한 번 챙기면 좋아요.</p></details>
+    <details><summary>💧 물: 하루 2L</summary><p>땀으로 빠진 물을 채워 주세요. 홈 화면의 물 카드로 기록할 수 있어요.</p></details>
+    <details><summary>😣 근육통이 있을 때</summary><p>운동 1~2일 뒤 뻐근한 건 정상(지연성 근육통)이에요. 가벼운 걷기와 회복 스트레칭을 하면 더 빨리 풀려요. 찌르듯 아프거나, 붓거나, 관절이 아프면 그 부위 운동은 쉬고 계속되면 병원에 가세요.</p></details>
+    <details><summary>🗓️ 쉬는 날 (일요일)</summary><p>완전히 누워만 있기보다 10분 회복 스트레칭이나 가벼운 산책이 회복을 도와요. 홈 화면의 '회복 스트레칭'을 눌러 보세요.</p></details>
+    <button class="btn" data-recovery-start>🛁 회복 스트레칭 시작 (${phaseMinutes(RECOVERY, EXERCISES)}분)</button></div>`;
+  view.innerHTML = recov + groups.map(([t, ids]) => `<div class="card"><h2>${t}</h2><ul class="list">${ids.map((id) => `<li><button data-ex="${id}">${EXERCISES[id].name}<br><span class="sub">${EXERCISES[id].muscles.primary.map(short).join(' · ')}</span></button><span class="pill">${amount(id)}</span></li>`).join('')}</ul></div>`).join('') +
     '<p class="tip">그림을 누르면 멈추고, 아래 작은 그림으로 단계별로 볼 수 있어요. 처음엔 거울 앞에서 천천히 해보세요.</p>';
   bindExLinks(view);
+  $('[data-recovery-start]', view)?.addEventListener('click', () => startSession(RECOVERY, 'recovery'));
 }
 
 // ---------- 운동 진행 ----------
 async function startSession(items, mode) {
   try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
-  const plan = items.map((id) => ({ id, sets: mode === 'mini' ? 1 : EXERCISES[id].sets }));
+  const r0 = ROUTINES[dayKind(now())];
+  const withPhases = mode === 'main' && S.settings.warmcool !== false;
+  const plan = [
+    ...(withPhases ? r0.warmup.map((id) => ({ id, phase: 'warmup' })) : []),
+    ...items.map((id) => ({ id, phase: mode === 'recovery' ? 'cooldown' : 'main' })),
+    ...(withPhases ? r0.cooldown.map((id) => ({ id, phase: 'cooldown' })) : []),
+  ].map((p) => ({ ...p, sets: mode === 'mini' ? 1 : EXERCISES[p.id].sets }));
+  const done = { warmup: 0, cooldown: 0 }, total = { warmup: plan.filter((p) => p.phase === 'warmup').length, cooldown: plan.filter((p) => p.phase === 'cooldown').length };
+  const before = computeGrowth(S, EXERCISES, now());
+  const PHASE = { warmup: '🔥 준비 운동', main: '💪 본 운동', cooldown: '🧘 마무리 스트레칭' };
   const results = {}, startedAt = Date.now();
   let i = 0, set = 0;
 
-  const header = () => `<div class="row"><p class="sub">${i + 1}/${plan.length} · ${EXERCISES[plan[i].id].name}</p>
+  const skipPhase = () => { const ph = plan[i].phase; while (i < plan.length && plan[i].phase === ph) i++; set = 0; if (i >= plan.length) finish(); else showSet(); };
+  const header = () => `<div class="phase-bar"><span class="phase ${plan[i].phase}">${PHASE[plan[i].phase]}</span>${plan[i].phase !== 'main' && mode === 'main' ? `<button class="plink dark" data-skipphase>${plan[i].phase === 'warmup' ? '준비 운동 건너뛰기' : '마무리 건너뛰기'}</button>` : ''}</div>
+    <div class="row"><p class="sub">${i + 1}/${plan.length} · ${EXERCISES[plan[i].id].name}</p>
     <button class="btn ghost" style="flex:0 0 auto;width:auto;margin:0;padding:0 14px" data-quit>그만</button></div>
     <div class="dots">${plan.map((_, n) => `<i class="${n <= i ? 'on' : ''}"></i>`).join('')}</div>`;
 
   function bindQuit() {
+    $('[data-skipphase]', overlay)?.addEventListener('click', skipPhase);
     $('[data-quit]', overlay)?.addEventListener('click', () => {
       if (confirm('지금 그만두면 오늘 기록이 저장되지 않아요. 그만할까요?')) closeOverlay();
     });
@@ -384,7 +419,7 @@ async function startSession(items, mode) {
 
   function showSet() {
     const { id, sets } = plan[i], ex = EXERCISES[id], goal = target(id);
-    const setLabel = sets > 1 ? `세트 ${set + 1}/${sets}` : '';
+    const setLabel = ex.sides ? (set === 0 ? '왼쪽' : '오른쪽') : sets > 1 ? `세트 ${set + 1}/${sets}` : '';
     const cue = `<p class="warn"><b>자세 포인트:</b> ${ex.mistakes[0]}</p>`;
     if (ex.kind === 'reps') {
       let val = goal;
@@ -433,11 +468,11 @@ async function startSession(items, mode) {
   }
 
   function finishSet(v) {
-    const { id, sets } = plan[i];
-    (results[id] ||= []).push(v);
+    const { id, sets, phase } = plan[i];
+    if (phase === 'main') (results[id] ||= []).push(v);
     set++;
     const lastSet = set >= sets, lastItem = i === plan.length - 1;
-    if (lastSet) { set = 0; i++; }
+    if (lastSet) { if (done[phase] != null) done[phase]++; set = 0; i++; }
     if (lastSet && lastItem) return finish();
     const restSecs = EXERCISES[id].rest;
     if (!restSecs) return showSet();
@@ -445,7 +480,7 @@ async function startSession(items, mode) {
     const next = plan[i];
     showOverlay(`${header()}<div class="card" style="text-align:center"><h2>숨 고르기</h2>
       <div class="timer" data-t>${left}</div>
-      <p class="sub">다음: ${EXERCISES[next.id].name}${next.sets > 1 ? ` · 세트 ${set + 1}/${next.sets}` : ''}</p>
+      <p class="sub">다음: ${EXERCISES[next.id].name}${EXERCISES[next.id].sides ? (set === 0 ? ' · 왼쪽' : ' · 오른쪽') : next.sets > 1 ? ` · 세트 ${set + 1}/${next.sets}` : ''}</p>
       <button class="btn" data-skiprest>바로 다음</button></div>`);
     bindQuit();
     const tEl = $('[data-t]', overlay), endAt = Date.now() + left * 1000;
@@ -459,27 +494,87 @@ async function startSession(items, mode) {
   function finish() {
     let changes = [];
     const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
+    const warm = total.warmup > 0 && done.warmup >= total.warmup, cool = total.cooldown > 0 && done.cooldown >= total.cooldown;
     if (mode === 'morning') {
       S.morning[todayKey()] = true; S.morningMin ||= {}; S.morningMin[todayKey()] = minutes;
+    } else if (mode === 'recovery') {
+      S.recovery ||= {}; S.recovery[todayKey()] = minutes;
     } else {
       if (mode === 'main') {
         const r = applyProgress(S.levels, S.okStreak, results);
         S.levels = r.levels; S.okStreak = r.okStreak; changes = r.changes;
       }
-      S.log[todayKey()] = { status: 'done', mini: mode === 'mini', results, minutes, at: Date.now(), kind: dayKind(now()) };
+      S.log[todayKey()] = { status: 'done', mini: mode === 'mini', results, minutes, warm, cool, at: Date.now(), kind: dayKind(now()) };
     }
     save();
     const up = changes.map((c) => `<li><span>${EXERCISES[c.id].name}</span><span class="pill">${c.from} → ${c.to}${EXERCISES[c.id].unit}</span></li>`).join('');
-    showOverlay(`<div class="card done" style="text-align:center"><p style="font-size:56px">🎉</p>
-      <h2 class="big">${mode === 'morning' ? '아침 스트레칭 끝!' : '오늘 운동 완료!'}</h2>
-      <p class="sub">${mode === 'morning' ? '어깨 펴고 출근해요.' : `🔥 ${streakDays(S.log, now())}일 연속이에요. 오늘은 푹 자요.`}</p>
-      ${up ? `<h2 style="margin-top:14px">💪 실력이 늘었어요! 다음부터 목표 UP</h2><ul class="list">${up}</ul>` : ''}
-      <button class="btn" data-close>확인</button></div>`);
+    const after = computeGrowth(S, EXERCISES, now());
+    const gained = after.xp - before.xp, newBadges = BADGES.filter((b) => after.badges.includes(b.id) && !before.badges.includes(b.id));
+    const evolved = after.stage.id !== before.stage.id;
+    const title = { morning: '아침 스트레칭 끝!', recovery: '회복 스트레칭 끝!' }[mode] || '오늘 운동 완료!';
+    showOverlay(`<div class="celebrate">
+      <div class="cel-chara">${characterSvg({ stage: after.stage.id, face: 'happy', items: S.equip || [], power: after.stats.power, flex: true, size: 170 })}</div>
+      <h2 class="big">${title}</h2>
+      <p class="xp-gain">+${gained} XP</p>
+      <div class="xpbar big"><i style="width:${before.level === after.level ? before.pct : 0}%" data-fill="${after.pct}"></i></div>
+      <p class="sub">Lv.${after.level} · 다음 레벨까지 ${after.need - after.into} XP</p>
+      ${after.level > before.level ? `<div class="lvup">🎊 레벨 업! Lv.${before.level} → Lv.${after.level}</div>` : ''}
+      ${evolved ? `<div class="lvup evolve">✨ 진화! ${before.stage.name} → ${after.stage.name}</div>` : ''}
+      ${newBadges.map((b) => `<div class="newbadge"><span>${b.emoji}</span><div><b>새 배지: ${b.name}</b><small>${b.desc}${b.item ? ` · ${ITEMS[b.item].emoji} ${ITEMS[b.item].name} 획득!` : ''}</small></div></div>`).join('')}
+      ${mode === 'main' && !(warm && cool) && S.settings.warmcool !== false ? '<p class="tip">💡 준비 운동과 마무리까지 하면 +30 XP 더 받아요</p>' : ''}
+      ${up ? `<h3 style="margin-top:8px">💪 실력이 늘었어요! 다음부터 목표 UP</h3><ul class="list">${up}</ul>` : ''}
+      <p class="sub">${mode === 'main' || mode === 'mini' ? `🔥 ${streakDays(S.log, now())}일 연속` : ''}</p>
+      <button class="ob-next" data-close>확인</button></div>`);
     beep();
+    setTimeout(() => { const f = $('[data-fill]', overlay); if (f) f.style.width = f.dataset.fill + '%'; }, 300);
     $('[data-close]', overlay).addEventListener('click', closeOverlay);
   }
 
   showSet();
+}
+
+// ---------- 키우기 ----------
+const STAT_NAMES = { power: ['💪 힘', '근력 운동'], stamina: ['🫀 체력', '걷기·유산소'], flex: ['🧘 유연성', '스트레칭'], grit: ['🔥 꾸준함', '최고 연속'] };
+let flexPose = false;
+function renderGrow() {
+  const g = computeGrowth(S, EXERCISES, now()), md = mood(S, now()), key = todayKey();
+  S.equip ||= g.items.slice(); // 처음엔 얻은 아이템 모두 착용
+  const equip = S.equip.filter((x) => g.items.includes(x));
+  const nextStage = STAGES.find((st) => st.from > g.level);
+  const q = quests(S, key, dayKind(now()));
+  const todayXp = dayXp(S, key).reduce((a, [, v]) => a + v, 0);
+  const name = S.charaName || '근육콩';
+  view.innerHTML = `<section class="grow-hero stage-${g.stage.id}">
+      <div class="g-top"><span class="g-lv">Lv.${g.level}</span><button class="g-name" data-rename>${name} ✎</button><span class="g-stage">${g.stage.name}</span></div>
+      <div class="bubble">${md.text}</div>
+      <button class="chara-btn" data-chara aria-label="캐릭터 누르기">${characterSvg({ stage: g.stage.id, face: md.face, items: equip, power: g.stats.power, flex: flexPose, size: 210 })}</button>
+      <div class="xpbar"><i style="width:${g.pct}%"></i></div>
+      <p class="g-xp">${g.into} / ${g.need} XP · 총 ${g.xp} XP${nextStage ? ` · Lv.${nextStage.from}에 <b>${nextStage.name}</b>(으)로 진화` : ''}</p>
+    </section>
+
+    <section class="card"><div class="row"><h2>📋 오늘의 퀘스트</h2><span class="pill">오늘 +${todayXp} XP</span></div>
+      <ul class="quests">${q.map((x) => `<li class="${x.done ? 'done' : ''}"><span class="chk">${x.done ? '✔' : ''}</span><span>${x.name}</span><b>+${x.xp}</b></li>`).join('')}</ul>
+      <p class="tip">연속으로 운동하면 하루 최대 +${XP.streakPer * XP.streakCap} XP 보너스! 지금 ${g.counts.curStreak}일 연속</p></section>
+
+    <section class="card"><h2>📊 능력치</h2>
+      ${Object.entries(g.stats).map(([k, v]) => `<div class="stat"><span>${STAT_NAMES[k][0]}</span><i><b style="width:${v}%"></b></i><small>${v}</small></div>`).join('')}
+      <p class="tip">힘이 오를수록 팔 근육이 커지고, 청년 단계부터 복근이 보여요.</p></section>
+
+    <section class="card"><h2>🥚 진화 단계</h2><div class="stages">${STAGES.map((st) => `<div class="st ${g.level >= st.from ? 'on' : ''} ${st.id === g.stage.id ? 'cur' : ''}">
+      <div class="st-pic">${g.level >= st.from ? characterSvg({ stage: st.id, face: 'smile', size: 56 }) : '<span>?</span>'}</div><b>${st.name}</b><small>Lv.${st.from}</small></div>`).join('')}</div></section>
+
+    <section class="card"><h2>🏅 배지 <small class="sub">${g.badges.length}/${BADGES.length}</small></h2><div class="badges">${BADGES.map((b) => `<div class="badge ${g.badges.includes(b.id) ? 'on' : ''}" title="${b.desc}">
+      <span>${g.badges.includes(b.id) ? b.emoji : '🔒'}</span><b>${b.name}</b><small>${b.desc}${b.item ? ` · ${ITEMS[b.item].emoji}` : ''}</small></div>`).join('')}</div></section>
+
+    <section class="card"><h2>🎒 아이템</h2>${g.items.length ? `<div class="items">${g.items.map((it) => `<button class="item ${equip.includes(it) ? 'on' : ''}" data-item="${it}"><span>${ITEMS[it].emoji}</span>${ITEMS[it].name}<small>${equip.includes(it) ? '착용 중' : '착용하기'}</small></button>`).join('')}</div>` : '<p class="sub">배지를 얻으면 아이템이 생겨요. 첫 운동을 하면 머리띠를 받아요!</p>'}</section>`;
+  $('[data-chara]', view).addEventListener('click', () => { flexPose = !flexPose; navigator.vibrate?.(30); renderGrow(); });
+  $('[data-rename]', view).addEventListener('click', () => {
+    const v = prompt('캐릭터 이름을 지어 주세요', name);
+    if (v && v.trim()) { S.charaName = v.trim().slice(0, 10); save(); renderGrow(); }
+  });
+  view.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
+    const it = b.dataset.item; S.equip = equip.includes(it) ? equip.filter((x) => x !== it) : [...equip, it]; save(); renderGrow();
+  }));
 }
 
 // ---------- 기록 ----------
@@ -538,6 +633,8 @@ async function renderSettings() {
       <p class="tip">${native && perm === 'inexact' && st.notify ? '⚠️ 알림은 켜졌지만 \'정확한 시간 알림\'이 꺼져 있어 몇 분 늦을 수 있어요. 아래 버튼을 다시 눌러 허용해주세요.' : perm === 'granted' && st.notify ? '✅ 알림 켜짐 — 운동할 때까지 30분마다 다시 알려줘요.' : perm === 'denied' ? '❌ 알림이 차단돼 있어요. 휴대폰 설정 → 앱 → Chrome → 알림에서 허용해주세요.' : perm === 'unsupported' ? '이 브라우저는 알림을 지원하지 않아요.' : '아래 버튼을 눌러 알림을 허용해주세요.'}</p>
       <button class="btn" data-notify>${st.notify && perm === 'granted' ? '알림 테스트 보내기' : '알림 켜기'}</button>
       ${native ? '<p class="tip">📱 설치 앱이라 앱을 꺼둬도 정해진 시간에 알림이 와요.</p>' : '<p class="warn"><b>참고:</b> 웹 버전은 앱을 완전히 닫아두면 알림이 늦거나 안 올 수 있어요. 설치 앱(APK)을 쓰면 꺼져 있어도 와요.</p>'}</div>
+    <div class="card"><h2>🔥 준비·마무리 운동</h2><label class="field">본 운동 앞뒤에 자동으로 넣기<input type="checkbox" data-warmcool ${S.settings.warmcool !== false ? 'checked' : ''}></label>
+      <p class="tip">켜두면 부상이 줄고 경험치도 +30 더 받아요.</p></div>
     <div class="card"><h2>🎯 내 정보·목표</h2><p class="sub">${S.profile ? `목표 ${S.profile.goalWeight}kg · 하루 ${targetKcal(S.profile)}kcal${weeksToGoal(S.profile) ? ` · 약 ${weeksToGoal(S.profile)}주` : ''}` : '아직 설정하지 않았어요.'}</p>
       <button class="btn" data-reprofile>${S.profile ? '다시 설정하기' : '맞춤 계획 만들기'}</button></div>
     <div class="card"><h2>💾 기록 백업</h2><p class="sub">기록은 이 휴대폰에만 저장돼요.</p>
@@ -564,6 +661,7 @@ async function renderSettings() {
     renderSettings();
   });
   $('[data-reprofile]', view).addEventListener('click', openOnboarding);
+  $('[data-warmcool]', view).addEventListener('change', (e) => { S.settings.warmcool = e.target.checked; save(); toast(e.target.checked ? '준비·마무리 운동을 넣을게요' : '본 운동만 할게요'); });
   $('[data-export]', view).addEventListener('click', () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
