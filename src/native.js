@@ -1,5 +1,5 @@
 // 안드로이드 앱(Capacitor)일 때만 쓰는 기능. 웹에서는 아무것도 하지 않는다.
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { App } from '@capacitor/app';
 import { buildSchedule } from './schedule.js';
@@ -53,4 +53,11 @@ export async function setupNative(onResume) {
 export async function testNotification() {
   if (!isNative) return;
   await LocalNotifications.schedule({ notifications: [{ id: 1, title: '알림 테스트 💪', body: '이렇게 알려드릴게요.', schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true }, smallIcon: 'ic_stat_workout', iconColor: '#ff7a3d', channelId: 'workout' }] });
+}
+
+// 바탕화면 '키우기' 위젯에 상태 보내기 (안드로이드 앱 전용)
+const GrowWidget = registerPlugin('GrowWidget');
+export async function updateWidget(snapshot) {
+  if (!isNative) return;
+  try { await GrowWidget.update({ data: JSON.stringify(snapshot) }); } catch { /* 위젯 미지원 */ }
 }

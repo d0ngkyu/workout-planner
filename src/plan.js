@@ -9,6 +9,28 @@ export const ROUTINES = {
   outdoor: { title: '야외 걷기', minutes: 50, items: ['walk45'], warmup: ['armcircle', 'legswing'], cooldown: ['calfstretch', 'quadstretch', 'hamstring', 'hipflexor'] },
   rest: { title: '쉬는 날', minutes: 0, items: [], warmup: [], cooldown: [] },
 };
+// 4주 단계 프로그램: 근력 운동 날의 본 운동만 바뀐다
+export const PROGRAMS = {
+  home: [['squat', 'pushup', 'bridge', 'superman', 'plank'], ['revlunge', 'pushup', 'slbridge', 'birddog', 'sideplank'], ['bulgarian', 'declinepush', 'slbridge', 'supermanhold', 'shouldertap']],
+  gym: [['legpress', 'chestpress', 'latpulldown', 'machinerow', 'plank'], ['gobletsquat', 'chestpress', 'latpulldown', 'machinerow', 'sideplank'], ['gobletsquat', 'revlunge', 'chestpress', 'latpulldown', 'machinerow', 'shouldertap']],
+};
+export const PHASE_NAMES = ['1단계 · 기초 다지기', '2단계 · 한 단계 업', '3단계 · 실력자'];
+export const PHASE_WEEKS = 4, PHASE_SESSIONS = 10;
+export function routineFor(kind, program = {}) {
+  const r = ROUTINES[kind];
+  if (kind !== 'strength') return r;
+  const place = program.place === 'gym' ? 'gym' : 'home', phase = Math.min(2, Math.max(0, (program.phase || 1) - 1));
+  return { ...r, title: place === 'gym' ? '헬스장 근력 운동' : r.title, items: PROGRAMS[place][phase] };
+}
+// 다음 단계로 갈 준비: 이번 단계 시작 후 4주 이상 + 근력 운동 10회 이상
+export function phaseProgress(log, program = {}, today = new Date()) {
+  const since = program.since || '0000-00-00';
+  const sessions = Object.entries(log).filter(([k, e]) => k >= since && e.status === 'done' && e.kind === 'strength' && !e.mini).length;
+  const [y, m, d] = since === '0000-00-00' ? [today.getFullYear(), today.getMonth() + 1, today.getDate()] : since.split('-').map(Number);
+  const weeks = Math.floor((today - new Date(y, m - 1, d)) / (7 * 864e5));
+  const phase = program.phase || 1;
+  return { phase, weeks, sessions, ready: phase < 3 && weeks >= PHASE_WEEKS && sessions >= PHASE_SESSIONS };
+}
 // 쉬는 날·근육통 있는 날 하는 회복 스트레칭 (선택, 약 10분)
 export const RECOVERY = ['catcow', 'child', 'hipflexor', 'hamstring', 'quadstretch', 'shoulder', 'chest', 'calfstretch'];
 // 대략적인 시간(분)

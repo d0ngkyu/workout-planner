@@ -183,11 +183,93 @@ export const EXERCISES = {
     steps: ['무릎을 꿇고 앉아 엉덩이를 발뒤꿈치 쪽으로.', '팔을 앞으로 쭉 뻗으며 이마를 바닥에.', '숨을 천천히 쉬며 40초.'],
     mistakes: ['엉덩이가 들림 → 무릎을 조금 벌리면 편해요'], breath: '배로 천천히', easier: '이마 밑에 베개',
   },
+  // ---- 2·3단계 집 운동 ----
+  revlunge: {
+    art: 'revlunge', perSide: true, muscles: { primary: ['quads', 'glutes'], secondary: ['hamstrings', 'calves', 'abs'] },
+    name: '리버스 런지', part: '허벅지·엉덩이 (한 다리씩)', kind: 'reps', unit: '회', sets: 3, start: 8, step: 2, max: 16, rest: 60,
+    steps: ['한 발을 뒤로 크게 딛으며 내려가요.', '뒷무릎이 바닥에 닿기 직전까지.', '앞발 뒤꿈치로 밀며 처음 자리로. 다리를 바꿔요.'],
+    mistakes: ['앞무릎이 안쪽으로 → 무릎은 발끝 방향'], breath: '내려갈 때 들이쉬고, 올라올 때 내쉬기', easier: '보폭을 줄이고 의자 잡기',
+  },
+  slbridge: {
+    art: 'slbridge', perSide: true, muscles: { primary: ['glutes'], secondary: ['hamstrings', 'lowerback', 'abs'] },
+    name: '한 다리 브릿지', part: '엉덩이 (한 다리씩)', kind: 'reps', unit: '회', sets: 3, start: 8, step: 2, max: 15, rest: 45,
+    steps: ['누워서 한쪽 무릎은 세우고, 다른 다리는 펴서 들어요.', '세운 발로 바닥을 밀며 엉덩이를 들어요.', '골반이 기울지 않게 1초 버티고 내려와요. 다리를 바꿔요.'],
+    mistakes: ['골반이 한쪽으로 기울기 → 양쪽 엉덩이 높이를 맞추기'], breath: '올릴 때 내쉬기', easier: '두 다리 브릿지',
+  },
+  birddog: {
+    art: 'birddog', perSide: true, muscles: { primary: ['lowerback', 'abs'], secondary: ['glutes', 'shoulders'] },
+    name: '버드독', part: '허리·코어 (좌우 번갈아)', kind: 'reps', unit: '회', sets: 3, start: 8, step: 2, max: 14, rest: 45,
+    steps: ['네발 자세에서 배에 힘을 줘요.', '오른팔과 왼다리를 동시에 쭉 뻗어 2초 버텨요.', '돌아와서 반대쪽. 좌우 한 번씩이 1회.'],
+    mistakes: ['허리가 꺾이거나 골반이 돌아감 → 등 위에 컵이 있다고 생각하기'], breath: '뻗을 때 내쉬기', easier: '팔만, 다리만 따로',
+  },
+  sideplank: {
+    art: 'sideplank', sides: true, muscles: { primary: ['obliques'], secondary: ['abs', 'shoulders', 'glutes'] },
+    name: '사이드 플랭크', part: '옆구리·코어', kind: 'time', unit: '초', sets: 2, start: 20, step: 5, max: 60, rest: 15,
+    steps: ['옆으로 누워 팔꿈치를 어깨 아래에 둬요.', '엉덩이를 들어 머리~발이 일직선이 되게.', '버티고, 반대쪽도.'],
+    mistakes: ['엉덩이가 처짐 → 위쪽 골반을 천장으로'], breath: '짧게 계속', easier: '아래쪽 무릎을 바닥에 대기',
+  },
+  bulgarian: {
+    art: 'bulgarian', perSide: true, muscles: { primary: ['quads', 'glutes'], secondary: ['hamstrings', 'calves', 'abs'] },
+    name: '불가리안 스플릿 스쿼트', part: '허벅지·엉덩이 (한 다리씩)', kind: 'reps', unit: '회', sets: 3, start: 8, step: 2, max: 15, rest: 60,
+    steps: ['의자를 등지고 서서 한 발등을 의자에 올려요.', '앞다리로 수직으로 내려가요.', '앞발 전체로 밀며 올라와요. 다리를 바꿔요.'],
+    mistakes: ['앞발이 의자에 너무 가까움 → 내려갔을 때 앞 정강이가 거의 수직이 되게'], breath: '내려갈 때 들이쉬기', easier: '리버스 런지',
+  },
+  declinepush: {
+    art: 'declinepush', muscles: { primary: ['chest', 'shoulders'], secondary: ['triceps', 'abs'] },
+    name: '디클라인 푸시업', part: '윗가슴·어깨', kind: 'reps', unit: '회', sets: 3, start: 8, step: 2, max: 20, rest: 60,
+    steps: ['발을 의자에 올리고 손은 어깨너비보다 조금 넓게.', '몸을 일직선으로 유지하며 내려가요.', '바닥을 밀어 올라와요.'],
+    mistakes: ['엉덩이가 처짐 → 배와 엉덩이에 힘'], breath: '밀 때 내쉬기', easier: '일반 푸시업',
+  },
+  supermanhold: {
+    art: 'supermanhold', muscles: { primary: ['lowerback', 'upperback'], secondary: ['glutes', 'hamstrings', 'shoulders'] },
+    name: '슈퍼맨 홀드', part: '등·허리 (버티기)', kind: 'time', unit: '초', sets: 3, start: 15, step: 5, max: 45, rest: 45,
+    steps: ['엎드려 팔을 앞으로 뻗어요.', '팔·가슴·다리를 살짝 들어요.', '그대로 버텨요.'],
+    mistakes: ['고개 젖히기 → 시선은 바닥'], breath: '짧게 계속', easier: '슈퍼맨(들었다 내리기)',
+  },
+  shouldertap: {
+    art: 'shouldertap', muscles: { primary: ['abs', 'shoulders'], secondary: ['obliques', 'triceps', 'chest', 'glutes'] },
+    name: '플랭크 어깨 터치', part: '코어·어깨', kind: 'reps', unit: '회', sets: 3, start: 12, step: 2, max: 30, rest: 45,
+    steps: ['팔을 편 플랭크 자세.', '한 손으로 반대쪽 어깨를 터치해요.', '엉덩이가 흔들리지 않게 번갈아. 좌우 합쳐서 셉니다.'],
+    mistakes: ['엉덩이가 좌우로 흔들림 → 발을 더 넓게 벌리기'], breath: '짧게 계속', easier: '무릎 대고 하기',
+  },
+  // ---- 헬스장 ----
+  legpress: {
+    art: 'legpress', gym: true, muscles: { primary: ['quads', 'glutes'], secondary: ['hamstrings', 'calves'] },
+    name: '레그 프레스', part: '헬스장 · 하체', kind: 'reps', unit: '회', sets: 3, start: 12, step: 2, max: 15, rest: 90,
+    steps: ['등과 엉덩이를 등받이에 붙이고, 발은 발판 가운데에 어깨너비로.', '안전 손잡이를 풀고 무릎을 90도까지 굽혀요.', '발 전체로 밀어 올려요(무릎을 끝까지 잠그지 않기).'],
+    mistakes: ['엉덩이가 등받이에서 뜸 → 내려가는 깊이를 줄이기'], breath: '밀 때 내쉬기', easier: '무게를 낮추기',
+  },
+  chestpress: {
+    art: 'chestpress', gym: true, muscles: { primary: ['chest'], secondary: ['triceps', 'shoulders'] },
+    name: '체스트 프레스 머신', part: '헬스장 · 가슴', kind: 'reps', unit: '회', sets: 3, start: 12, step: 2, max: 15, rest: 90,
+    steps: ['손잡이가 가슴 높이에 오도록 의자를 맞춰요.', '등을 붙이고 가슴을 편 채 앞으로 밀어요.', '천천히 돌아와요.'],
+    mistakes: ['어깨가 앞으로 말림 → 날개뼈를 뒤로 모은 채'], breath: '밀 때 내쉬기', easier: '무게를 낮추기',
+  },
+  latpulldown: {
+    art: 'latpulldown', gym: true, muscles: { primary: ['upperback'], secondary: ['biceps', 'shoulders'] },
+    name: '랫 풀다운', part: '헬스장 · 등', kind: 'reps', unit: '회', sets: 3, start: 12, step: 2, max: 15, rest: 90,
+    steps: ['허벅지 패드를 맞추고 바를 어깨보다 넓게 잡아요.', '가슴을 펴고 팔꿈치를 옆구리로 끌어내리듯 당겨요.', '바가 턱~윗가슴에 오면 천천히 올려요.'],
+    mistakes: ['몸을 뒤로 크게 젖혀 반동 → 살짝만 기울이기'], breath: '당길 때 내쉬기', easier: '무게를 낮추기',
+  },
+  machinerow: {
+    art: 'machinerow', gym: true, muscles: { primary: ['upperback'], secondary: ['biceps', 'shoulders', 'lowerback'] },
+    name: '시티드 로우 머신', part: '헬스장 · 등', kind: 'reps', unit: '회', sets: 3, start: 12, step: 2, max: 15, rest: 90,
+    steps: ['가슴을 패드에 대거나 허리를 세우고 앉아요.', '팔꿈치를 뒤로 당기며 날개뼈를 모아요.', '천천히 팔을 펴요.'],
+    mistakes: ['허리를 앞뒤로 흔들기 → 상체는 고정'], breath: '당길 때 내쉬기', easier: '무게를 낮추기',
+  },
+  gobletsquat: {
+    art: 'gobletsquat', gym: true, muscles: { primary: ['quads', 'glutes'], secondary: ['abs', 'hamstrings', 'calves'] },
+    name: '고블릿 스쿼트', part: '헬스장 · 하체', kind: 'reps', unit: '회', sets: 3, start: 10, step: 2, max: 15, rest: 90,
+    steps: ['덤벨 한쪽 끝을 두 손으로 가슴 앞에 들어요.', '팔꿈치가 무릎 안쪽을 지나도록 앉아요.', '발 전체로 밀며 일어나요.'],
+    mistakes: ['덤벨이 몸에서 멀어짐 → 가슴에 붙이기'], breath: '내려갈 때 들이쉬기', easier: '가벼운 덤벨·맨몸 스쿼트',
+  },
 };
 
 export function artFrames(artId) {
   return artId ? [1, 2, 3].map((n) => `art/${artId}/frame-${n}.svg`) : [];
 }
+
+export function unitLabel(ex) { return ex.perSide ? `${ex.unit}(각 다리)` : ex.unit; }
 
 export function videoLink(id) {
   const q = encodeURIComponent(`${EXERCISES[id].name.replace(/\s*\(.*\)/, '')} 올바른 자세 초보`);

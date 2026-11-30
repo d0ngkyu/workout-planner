@@ -1,38 +1,49 @@
-import { EXERCISES, videoLink } from './exercises.js';
-import { ROUTINES, RECOVERY, phaseMinutes, MORNING, DAY_NAMES, dayKind, dateKey, defaultLevels, applyProgress, streakDays, skipsThisWeek, isOverdue } from './plan.js';
+import { EXERCISES, videoLink, unitLabel } from './exercises.js';
+import { ROUTINES, RECOVERY, phaseMinutes, routineFor, phaseProgress, PHASE_NAMES, PROGRAMS, MORNING, DAY_NAMES, dayKind, dateKey, defaultLevels, applyProgress, streakDays, skipsThisWeek, isOverdue } from './plan.js';
 import { mountArt } from './figure.js';
 import { MUSCLES, bodyMapSvg, artHighlight, short } from './bodymap.js';
 import { GUIDE } from './guide-content.js';
 import { computeGrowth, mood, quests, dayXp, STAGES, BADGES, ITEMS, XP } from './grow.js';
 import { characterSvg } from './character.js';
+import { searchFoods, findFood, mealFromItems } from './foods.js';
+import { createCloud, errText } from './cloud.js';
+import { weeklyReport, reportComment, mondayOf } from './report.js';
 import { targetKcal, macros, bmi, bmiLabel, burnKcal, dayTotals, mealKcal, latestWeight, MEALS, weeksToGoal, levelTargets, LEVELS } from './profile.js';
 import { startOnboarding, goalCardHtml, curveSvg } from './onboarding.js';
 
 const KEY = 'wp:v1';
 // 안드로이드 앱이면 네이티브 알림 모듈을 불러온다 (웹에서는 불러오지 않음)
 let native = null;
+let cloud = null, cloudStatus = { state: 'off' };
 const $ = (s, el = document) => el.querySelector(s);
 const view = $('#view'), overlay = $('#overlay');
 
 // ---------- 저장 ----------
 function fresh() {
-  return { levels: defaultLevels(), okStreak: {}, log: {}, morning: {},
+  return { program: { phase: 1, since: dateKey(new Date()), place: 'home' }, levels: defaultLevels(), okStreak: {}, log: {}, morning: {},
     settings: { remindAt: '22:00', morningAt: '07:10', notify: false }, nag: {}, startedAt: dateKey(new Date()) };
 }
 function load() {
   const f = fresh();
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && typeof s === 'object') return { ...f, ...s, levels: { ...f.levels, ...s.levels }, settings: { ...f.settings, ...s.settings } };
+    if (s && typeof s === 'object') {
+      const st = { ...f, ...s, levels: { ...f.levels, ...s.levels }, settings: { ...f.settings, ...s.settings } };
+      st.program ||= { phase: 1, since: st.startedAt || dateKey(new Date()), place: 'home' };
+      return st;
+    }
   } catch { /* 손상된 저장값은 새로 시작 */ }
   return f;
 }
 let S = load();
 if (!localStorage.getItem(KEY)) save(); // 시작일 기록
+S.program ||= { phase: 1, since: S.startedAt || dateKey(new Date()), place: 'home' };
 let rescheduleTimer = 0;
-function save() {
+function save(touch = true) {
+  if (touch) S.updatedAt = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('저장 공간 문제로 기록을 못 남겼어요'); }
-  if (native) { clearTimeout(rescheduleTimer); rescheduleTimer = setTimeout(() => native.reschedule(S), 300); }
+  if (touch) cloud?.push();
+  if (native) { clearTimeout(rescheduleTimer); rescheduleTimer = setTimeout(() => { native.reschedule(S); native.updateWidget(widgetSnapshot()); }, 300); }
 }
 
 // ---------- 공통 ----------
@@ -43,7 +54,7 @@ function toast(msg) {
 function target(id) { return S.levels[id] ?? EXERCISES[id].start; }
 function amount(id) {
   const ex = EXERCISES[id];
-  return ex.sets > 1 ? `${ex.sets}세트 × ${target(id)}${ex.unit}` : `${target(id)}${ex.unit}`;
+  return ex.sets > 1 && !ex.sides ? `${ex.sets}세트 × ${target(id)}${unitLabel(ex)}` : ex.sides ? `좌우 각 ${target(id)}${ex.unit}` : `${target(id)}${unitLabel(ex)}`;
 }
 function beep() {
   try {
@@ -93,7 +104,7 @@ const fmtMD = (d) => `${d.getMonth() + 1}.${d.getDate()}`;
 const curWeight = (key = curKey()) => latestWeight(S.weights, S.profile?.weight ?? null, key);
 
 function renderToday() {
-  const d = curDay(), key = curKey(), isToday = key === todayKey(), k = dayKind(d), r = ROUTINES[k], entry = S.log[key];
+  const d = curDay(), key = curKey(), isToday = key === todayKey(), k = dayKind(d), r = routineFor(k, S.program), entry = S.log[key];
   const prev = new Date(d); prev.setDate(d.getDate() - 1);
   const next = new Date(d); next.setDate(d.getDate() + 1);
   const parts = [];
@@ -107,6 +118,11 @@ function renderToday() {
       <button class="pbtn dark" data-onboard>내 정보 입력하기</button></section>`);
   }
 
+  // 단계 진행
+  const pp = phaseProgress(S.log, S.program, d);
+  if (isToday && pp.ready) parts.push(`<section class="panel p-gold"><h2 class="p-title">🎓 다음 단계로 갈 준비 완료!</h2>
+    <p class="p-sub">${pp.weeks}주 동안 근력 운동 ${pp.sessions}번을 해냈어요. 같은 운동만 하면 효과가 줄어요. 새 운동으로 올라가 볼까요?</p>
+    <button class="pbtn dark" data-nextphase>${PHASE_NAMES[pp.phase]}로 올라가기</button></section>`);
   // 1) 오늘 운동
   const overdue = isToday && isOverdue(S.log, d, S.settings.remindAt);
   let work;
@@ -114,7 +130,7 @@ function renderToday() {
     ${S.recovery?.[key] ? '<p class="p-line">🛁 회복 스트레칭 완료 ✅</p>' : isToday ? `<button class="pbtn light" data-recovery>🛁 회복 스트레칭 ${phaseMinutes(RECOVERY, EXERCISES)}분 (선택 · +${XP.recovery} XP)</button>` : ''}`;
   else if (entry?.status === 'done') work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">완료 ✅</span></div><p class="p-big">${r.title}</p><p class="p-sub center">${entry.mini ? '5분 버전 · ' : ''}${entry.minutes ? `${entry.minutes}분 · ` : ''}잘했어요!</p>${itemList(r.items)}`;
   else if (entry?.status === 'skipped') work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">건너뜀</span></div><p class="p-big">${r.title}</p><p class="p-sub center">이유: ${entry.reason}</p>${isToday ? '<button class="pbtn light" data-undo>그래도 지금 할래요</button>' : ''}`;
-  else work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">${DAY_NAMES[d.getDay()]}요일 · ${r.minutes}분</span></div>
+  else work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">${k === 'strength' ? PHASE_NAMES[(S.program.phase || 1) - 1].split(' · ')[0] + ' · ' : ''}${DAY_NAMES[d.getDay()]}요일</span></div>
     ${overdue ? `<button class="p-alarm" data-routine>⏰ 아직 안 했어요! 지금 하면 ${r.minutes}분이면 끝나요 ›</button>` : ''}
     <p class="p-big">${r.title}</p>${itemList(r.items)}
     ${isToday ? '<button class="pbtn light" data-routine>운동 보기 ›</button><button class="plink" data-skip>오늘은 못 해요</button>' : `<button class="pbtn light" data-routine>운동 미리 보기 ›</button><p class="p-sub center">${key < todayKey() ? '기록 없음' : '예정'}</p>`}`;
@@ -138,7 +154,7 @@ function renderToday() {
     <p class="p-line">🔥 ${burn}kcal 소모 · ${tk ? (tk + burn - tot.kcal >= 0 ? `<b class="good">${tk + burn - tot.kcal}kcal</b> 더 먹을 수 있어요` : `<b class="over">${tot.kcal - tk - burn}kcal</b> 넘었어요`) : '목표를 설정하면 계산돼요'}</p>
     <div class="mbars">${bar('carb', '탄수')}${bar('protein', '단백질')}${bar('fat', '지방')}</div>
     <div class="meals">${MEALS.map((m) => { const v = meals[m.id]; return `<button class="meal" data-meal="${m.id}"><span class="me">${m.emoji}</span><span class="plus">${v ? '✎' : '+'}</span>
-      <b>${m.label}</b><small>${v?.fasted ? `✔ ${m.skip}` : v ? `${mealKcal(v)}kcal` : `○ ${m.skip}?`}</small></button>`; }).join('')}</div></section>`);
+      <b>${m.label}</b><small>${v?.fasted ? `✔ ${m.skip}` : v ? `${mealKcal(v)}kcal${v.items?.length ? ` · ${v.items.map((x) => x.name).slice(0, 2).join(', ')}${v.items.length > 2 ? ' 외' : ''}` : ''}` : `○ ${m.skip}?`}</small></button>`; }).join('')}</div></section>`);
 
   // 4) 나의 변화 (체중)
   const w = curWeight(), prevW = latestWeight(S.weights, S.profile?.weight ?? null, dateKey(prev));
@@ -155,6 +171,8 @@ function renderToday() {
     <div class="water"><button data-water="-1" aria-label="한 컵 빼기">−</button><p class="p-num">${(cups * 0.25).toFixed(2).replace(/0$/, '')}<small>L</small></p><button data-water="1" aria-label="한 컵 더하기">+</button></div>
     <p class="p-sub center">컵 크기 250ml · ${cups}잔</p></section>`);
 
+  if (isToday && (d.getDay() === 0 || (d.getDay() === 1 && d.getHours() < 12))) parts.push(`<section class="panel p-white"><h2 class="p-title">📊 ${d.getDay() === 0 ? '이번 주' : '지난주'} 리포트가 나왔어요</h2>
+    <p class="p-sub">한 주 동안 얼마나 했는지 확인해 보세요.</p><button class="pbtn dark" data-report>리포트 보기</button></section>`);
   // 이번 주
   const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
   const week = [1, 2, 3, 4, 5, 6, 0].map((wd, idx) => {
@@ -176,6 +194,8 @@ function renderToday() {
   $('[data-onboard]', view)?.addEventListener('click', openOnboarding);
   view.querySelectorAll('[data-routine]').forEach((x) => x.addEventListener('click', () => openRoutine(d)));
   $('[data-recovery]', view)?.addEventListener('click', () => startSession(RECOVERY, 'recovery'));
+  $('[data-report]', view)?.addEventListener('click', () => { reportWeek = d.getDay() === 1 ? 1 : 0; tab = 'history'; render(); });
+  $('[data-nextphase]', view)?.addEventListener('click', () => setPhase((S.program.phase || 1) + 1));
   $('[data-weight]', view).addEventListener('click', () => editWeight(key));
   view.querySelectorAll('[data-meal]').forEach((x) => x.addEventListener('click', () => editMeal(key, x.dataset.meal)));
   view.querySelectorAll('[data-water]').forEach((x) => x.addEventListener('click', () => {
@@ -190,7 +210,7 @@ const PART_TAG = (muscles) => {
   return legs && upper ? '전신' : legs ? '하체' : upper ? '상체' : '스트레칭';
 };
 function openRoutine(d = now()) {
-  const k = dayKind(d), r = ROUTINES[k], isToday = dateKey(d) === todayKey(), entry = S.log[dateKey(d)];
+  const k = dayKind(d), r = routineFor(k, S.program), isToday = dateKey(d) === todayKey(), entry = S.log[dateKey(d)];
   if (k === 'rest') return toast('오늘은 쉬는 날이에요');
   const primary = [...new Set(r.items.flatMap((id) => EXERCISES[id].muscles.primary))];
   const secondary = [...new Set(r.items.flatMap((id) => EXERCISES[id].muscles.secondary))].filter((m) => !primary.includes(m));
@@ -222,6 +242,15 @@ function openRoutine(d = now()) {
   $('[data-go-start]', overlay)?.addEventListener('click', () => startSession(r.items, 'main'));
 }
 
+function setPhase(n, place = S.program.place) {
+  const prev = routineFor('strength', S.program).items;
+  S.program = { phase: n, since: todayKey(), place };
+  // 새로 들어온 운동은 실력 수준에 맞춘 시작 목표, 계속하는 운동은 지금 목표 유지
+  const lv = S.profile?.level ? levelTargets(EXERCISES, S.profile.level) : {};
+  for (const id of routineFor('strength', S.program).items) if (!prev.includes(id) && S.levels[id] == null) S.levels[id] = lv[id] ?? EXERCISES[id].start;
+  save(); render(); toast(`${PHASE_NAMES[n - 1]}${place === 'gym' ? ' · 헬스장' : ''} 시작! 💪`);
+}
+
 // 아래에서 올라오는 입력 창
 function sheet(html, onReady) {
   showOverlay(`<div class="sheet-wrap"><div class="sheet"><i class="grab"></i>${html}</div></div>`);
@@ -245,17 +274,45 @@ function editWeight(key) {
 }
 function editMeal(key, id) {
   const m = MEALS.find((x) => x.id === id), v = S.meals?.[key]?.[id] || {};
-  const f = (k, label, unit) => `<label class="mf"><span>${label}</span><input type="number" inputmode="numeric" min="0" data-f="${k}" value="${v[k] ?? ''}" placeholder="0"><small>${unit}</small></label>`;
+  let items = (v.items || []).map((x) => ({ ...x }));
+  // 예전 방식(숫자만 입력)으로 기록한 값은 '직접 입력'으로 이어받는다
+  const extra = v.items ? { ...(v.extra || {}) } : { kcal: v.kcal, carb: v.carb, protein: v.protein, fat: v.fat };
+  const f = (k, label, unit) => `<label class="mf"><span>${label}</span><input type="number" inputmode="numeric" min="0" data-f="${k}" value="${extra[k] ?? ''}" placeholder="0"><small>${unit}</small></label>`;
   sheet(`<h2 class="sheet-title">${m.emoji} ${m.label}</h2>
     <button class="fast ${v.fasted ? 'on' : ''}" data-fast>✔ ${m.skip}</button>
-    <p class="ob-sub">먹었다면 칼로리를 적어주세요. 모르면 탄단지만 적어도 계산돼요.</p>
-    ${f('kcal', '칼로리', 'kcal')}${f('carb', '탄수화물', 'g')}${f('protein', '단백질', 'g')}${f('fat', '지방', 'g')}
+    <label class="food-search"><span>🔍</span><input type="search" placeholder="음식 검색 (예: 닭가슴살, 김밥)" data-q autocomplete="off"></label>
+    <div class="food-results" data-results></div>
+    <div class="food-picked" data-picked></div>
+    <details class="manual" ${!v.items && (v.kcal || v.carb) ? 'open' : ''}><summary>✏️ 직접 입력 (목록에 없는 음식)</summary>
+      ${f('kcal', '칼로리', 'kcal')}${f('carb', '탄수화물', 'g')}${f('protein', '단백질', 'g')}${f('fat', '지방', 'g')}</details>
+    <p class="tip">음식 칼로리는 1회 분량 기준 대략적인 값이에요.</p>
     <button class="ob-next" data-ok>저장</button>${S.meals?.[key]?.[id] ? '<button class="plink dark" data-del>기록 지우기</button>' : ''}`, (el) => {
+    const res = $('[data-results]', el), picked = $('[data-picked]', el), q = $('[data-q]', el);
+    const row = (fd, extraHtml = '') => `<div class="food-row"><div><b>${fd.name}</b><small>${fd.serving} · ${fd.kcal}kcal · 탄${fd.carb} 단${fd.protein} 지${fd.fat}</small></div>${extraHtml}</div>`;
+    function drawResults() {
+      const list = q.value.trim() ? searchFoods(q.value) : (S.recentFoods || []).map(findFood).filter(Boolean).slice(0, 8);
+      res.innerHTML = (q.value.trim() ? '' : list.length ? '<p class="food-h">최근 먹은 음식</p>' : '') +
+        (list.length ? list.map((fd) => row(fd, `<button class="food-add" data-add="${fd.name}" aria-label="${fd.name} 추가">+</button>`)).join('') : q.value.trim() ? '<p class="tip">목록에 없어요. 아래 직접 입력을 써주세요.</p>' : '');
+      res.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
+        const it = items.find((x) => x.name === b.dataset.add);
+        if (it) it.q += 1; else items.push({ name: b.dataset.add, q: 1 });
+        navigator.vibrate?.(15); drawPicked();
+      }));
+    }
+    function drawPicked() {
+      const tot = mealFromItems(items, {});
+      picked.innerHTML = items.length ? `<p class="food-h">담은 음식 · ${tot.kcal}kcal</p>` + items.map((it, n) => { const fd = findFood(it.name); return row(fd, `<div class="qty"><button data-dec="${n}">−</button><b>${it.q}</b><button data-inc="${n}">+</button></div>`); }).join('') : '';
+      picked.querySelectorAll('[data-dec]').forEach((b) => b.addEventListener('click', () => { const it = items[+b.dataset.dec]; it.q = Math.round((it.q - 0.5) * 2) / 2; if (it.q <= 0) items.splice(+b.dataset.dec, 1); drawPicked(); }));
+      picked.querySelectorAll('[data-inc]').forEach((b) => b.addEventListener('click', () => { items[+b.dataset.inc].q += 0.5; drawPicked(); }));
+    }
+    q.addEventListener('input', drawResults); drawResults(); drawPicked();
     const put = (val) => { S.meals ||= {}; S.meals[key] ||= {}; if (val) S.meals[key][id] = val; else delete S.meals[key][id]; save(); closeOverlay(); };
     $('[data-fast]', el).addEventListener('click', () => put({ fasted: true }));
     $('[data-ok]', el).addEventListener('click', () => {
-      const val = {}; el.querySelectorAll('[data-f]').forEach((i) => { const n = Math.max(0, Math.round(+i.value || 0)); if (n) val[i.dataset.f] = n; });
-      put(Object.keys(val).length ? val : null);
+      const ex = {}; el.querySelectorAll('[data-f]').forEach((i) => { const n = Math.max(0, Math.round(+i.value || 0)); if (n) ex[i.dataset.f] = n; });
+      if (!items.length && !Object.keys(ex).length) return put(null);
+      S.recentFoods = [...new Set([...items.map((x) => x.name), ...(S.recentFoods || [])])].slice(0, 20);
+      put({ items, extra: ex, ...mealFromItems(items, ex) });
     });
     $('[data-del]', el)?.addEventListener('click', () => put(null));
   });
@@ -373,8 +430,10 @@ function openGuide(id, back = null) {
   $('[data-close]', overlay).addEventListener('click', () => (back ? back() : closeOverlay()));
 }
 function renderGuide() {
-  const groups = [['💪 근력 (월·수·금)', ROUTINES.strength.items], ['🔥 준비 운동 (운동 전)', ['armcircle', 'catcow', 'legswing', 'highknee']],
-    ['🧘 마무리 스트레칭 (운동 후)', ['quadstretch', 'hamstring', 'hipflexor', 'shoulder', 'calfstretch', 'child']], ['🧍 자세 교정', ['chest', 'chintuck']], ['🚶 걷기', ['walk20', 'walk45']]];
+  const curItems = routineFor('strength', S.program).items, ph = S.program.phase || 1;
+  const others = [...new Set([...PROGRAMS.home.flat(), ...PROGRAMS.gym.flat()])].filter((id) => !curItems.includes(id));
+  const groups = [[`💪 지금 근력 운동 (${PHASE_NAMES[ph - 1].split(' · ')[0]}${S.program.place === 'gym' ? ' · 헬스장' : ''})`, curItems], ['🔥 준비 운동 (운동 전)', ['armcircle', 'catcow', 'legswing', 'highknee']],
+    ['🧘 마무리 스트레칭 (운동 후)', ['quadstretch', 'hamstring', 'hipflexor', 'shoulder', 'calfstretch', 'child']], ['🧍 자세 교정', ['chest', 'chintuck']], ['🚶 걷기', ['walk20', 'walk45']], ['📈 다른 단계·헬스장 운동 (미리 보기)', others]];
   const recov = `<div class="card recov"><h2>🛁 회복 방법</h2><p class="sub">근육은 운동할 때가 아니라 쉬는 동안 자라요.</p>
     <details><summary>😴 잠: 하루 7시간 이상</summary><p>잠잘 때 성장호르몬이 나와 근육이 회복돼요. 운동은 잠들기 1시간 전까지 끝내는 게 좋아요.</p></details>
     <details><summary>🍗 단백질: 끼니마다 손바닥 하나</summary><p>근육 회복에는 단백질이 필요해요. 닭가슴살·계란·두부·생선·우유 등을 끼니마다 조금씩 나눠 드세요. 운동 후 1~2시간 안에 한 번 챙기면 좋아요.</p></details>
@@ -391,7 +450,7 @@ function renderGuide() {
 // ---------- 운동 진행 ----------
 async function startSession(items, mode) {
   try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
-  const r0 = ROUTINES[dayKind(now())];
+  const r0 = routineFor(dayKind(now()), S.program);
   const withPhases = mode === 'main' && S.settings.warmcool !== false;
   const plan = [
     ...(withPhases ? r0.warmup.map((id) => ({ id, phase: 'warmup' })) : []),
@@ -534,6 +593,12 @@ async function startSession(items, mode) {
 }
 
 // ---------- 키우기 ----------
+// 바탕화면 위젯에 보낼 요약
+function widgetSnapshot() {
+  const d = now(), g = computeGrowth(S, EXERCISES, d), md = mood(S, d);
+  return { date: dateKey(d), name: S.charaName || '근육콩', level: g.level, stage: g.stage.id, stageName: g.stage.name, pct: g.pct,
+    mood: md.text, sad: md.face === 'sad' || md.face === 'meh', todayDone: S.log?.[dateKey(d)]?.status === 'done', streak: g.counts.curStreak, remindAt: S.settings.remindAt };
+}
 const STAT_NAMES = { power: ['💪 힘', '근력 운동'], stamina: ['🫀 체력', '걷기·유산소'], flex: ['🧘 유연성', '스트레칭'], grit: ['🔥 꾸준함', '최고 연속'] };
 let flexPose = false;
 function renderGrow() {
@@ -566,6 +631,7 @@ function renderGrow() {
     <section class="card"><h2>🏅 배지 <small class="sub">${g.badges.length}/${BADGES.length}</small></h2><div class="badges">${BADGES.map((b) => `<div class="badge ${g.badges.includes(b.id) ? 'on' : ''}" title="${b.desc}">
       <span>${g.badges.includes(b.id) ? b.emoji : '🔒'}</span><b>${b.name}</b><small>${b.desc}${b.item ? ` · ${ITEMS[b.item].emoji}` : ''}</small></div>`).join('')}</div></section>
 
+    <section class="card"><h2>📱 바탕화면 위젯</h2>${native ? '<p class="sub">폰 바탕화면 빈 곳을 길게 누르기 → <b>위젯</b> → <b>운동 플래너</b> → <b>근육콩 키우기</b>를 끌어다 놓으면, 캐릭터와 오늘 운동 여부가 바탕화면에 보여요.</p>' : '<p class="sub">위젯은 <b>설치 앱(APK)</b>에서 쓸 수 있어요. 설치 앱이 준비되면 바탕화면에 캐릭터·레벨·오늘 운동 여부가 떠요.</p>'}</section>
     <section class="card"><h2>🎒 아이템</h2>${g.items.length ? `<div class="items">${g.items.map((it) => `<button class="item ${equip.includes(it) ? 'on' : ''}" data-item="${it}"><span>${ITEMS[it].emoji}</span>${ITEMS[it].name}<small>${equip.includes(it) ? '착용 중' : '착용하기'}</small></button>`).join('')}</div>` : '<p class="sub">배지를 얻으면 아이템이 생겨요. 첫 운동을 하면 머리띠를 받아요!</p>'}</section>`;
   $('[data-chara]', view).addEventListener('click', () => { flexPose = !flexPose; navigator.vibrate?.(30); renderGrow(); });
   $('[data-rename]', view).addEventListener('click', () => {
@@ -578,6 +644,7 @@ function renderGrow() {
 }
 
 // ---------- 기록 ----------
+let reportWeek = 0;
 function renderHistory() {
   const d = now(), logs = Object.values(S.log);
   const done = logs.filter((e) => e.status === 'done').length;
@@ -609,7 +676,28 @@ function renderHistory() {
       ${vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="#ff7a3d"/>`).join('')}
       <text x="10" y="136" font-size="10" fill="#8b9099">${wk[0].slice(5)}</text><text x="310" y="136" font-size="10" fill="#8b9099" text-anchor="end">${wk.at(-1).slice(5)} · ${vals.at(-1)}kg</text></svg>`;
   }
-  view.innerHTML = `${S.profile ? `<section class="panel p-white">${goalCardHtml(S.profile, true)}</section>` : ''}
+  const mon = mondayOf(d); mon.setDate(mon.getDate() - 7 * reportWeek);
+  const pm = new Date(mon); pm.setDate(pm.getDate() - 7);
+  const rep = weeklyReport(S, mon), prev = weeklyReport(S, pm);
+  const diff = (a, b, unit = '', better = 1) => (b == null || a == null || a === b ? '' : `<em class="${(a - b) * better > 0 ? 'up' : 'down'}">${a > b ? '▲' : '▼'} ${Math.abs(Math.round((a - b) * 10) / 10)}${unit}</em>`);
+  const md = (k) => k.slice(5).replace('-', '.');
+  const reportHtml = `<section class="report"><div class="rep-head"><button data-week="1" aria-label="지난주">‹</button>
+      <div><h2>📊 ${reportWeek === 0 ? '이번 주' : reportWeek === 1 ? '지난주' : `${reportWeek}주 전`} 리포트</h2><small>${md(rep.from)} ~ ${md(rep.to)}</small></div>
+      <button data-week="-1" ${reportWeek === 0 ? 'disabled' : ''} aria-label="다음 주">›</button></div>
+    <div class="rep-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="ring-bg"/><circle cx="60" cy="60" r="50" class="ring" style="stroke-dasharray:${Math.round(3.14 * 100 * rep.rate / 100)} 400"/></svg>
+      <div><b>${rep.rate}%</b><small>운동 ${rep.done}/${rep.planned}일</small></div></div>
+    <div class="rep-days">${rep.days.map((x, i) => `<span class="${x.status === 'done' ? 'd' : x.status === 'skipped' ? 's' : x.kind === 'rest' ? 'r' : ''}">${['월', '화', '수', '목', '금', '토', '일'][i]}</span>`).join('')}</div>
+    <p class="rep-comment">${reportComment(rep, prev)}</p>
+    <div class="rep-grid">
+      <div><small>운동 시간</small><b>${rep.minutes}분</b>${diff(rep.minutes, prev.minutes, '분')}</div>
+      <div><small>소모 칼로리</small><b>${rep.burn}kcal</b>${diff(rep.burn, prev.burn)}</div>
+      <div><small>체중 변화</small><b>${rep.weightChange == null ? '-' : `${rep.weightChange > 0 ? '+' : ''}${rep.weightChange}kg`}</b></div>
+      <div><small>하루 평균 섭취</small><b>${rep.avgKcal ?? '-'}${rep.avgKcal ? 'kcal' : ''}</b>${rep.target && rep.avgKcal ? `<em class="${rep.avgKcal <= rep.target ? 'up' : 'down'}">목표 ${rep.target}</em>` : ''}</div>
+      <div><small>스트레칭</small><b>${rep.stretches}번</b>${diff(rep.stretches, prev.stretches, '번')}</div>
+      <div><small>얻은 경험치</small><b>+${rep.xp} XP</b>${diff(rep.xp, prev.xp)}</div>
+    </div>
+    <p class="tip">식사 기록 ${rep.mealDays}일 · 물 2L ${rep.waterDays}일 · 건너뜀 ${rep.skipped}번</p></section>`;
+  view.innerHTML = `${reportHtml}${S.profile ? `<section class="panel p-white">${goalCardHtml(S.profile, true)}</section>` : ''}
     <div class="card"><h2>체중 변화</h2>${wchart}</div>
     <div class="card"><div class="row" style="text-align:center">
       <div><div class="big">${streakDays(S.log, d)}</div><p class="sub">연속 일수</p></div>
@@ -617,9 +705,10 @@ function renderHistory() {
       <div><div class="big">${done}</div><p class="sub">전체</p></div></div></div>
     <div class="card"><h2>최근 5주</h2><div class="cal" style="margin-top:8px">${cells}</div>
       <p class="tip">초록 완료 · 빨강 건너뜀 · 빨간 테두리 놓침(시작일 이후) · 흐림 휴식</p></div>
-    <div class="card"><h2>지금 내 목표</h2>${itemList(ROUTINES.strength.items)}
+    <div class="card"><h2>지금 내 목표</h2>${itemList(routineFor('strength', S.program).items)}
       <p class="tip">모든 세트를 목표만큼 2번 연속 해내면 목표가 자동으로 올라가요.</p></div>`;
   bindExLinks(view);
+  view.querySelectorAll('[data-week]').forEach((b) => b.addEventListener('click', () => { reportWeek = Math.max(0, reportWeek + +b.dataset.week); renderHistory(); }));
 }
 
 // ---------- 설정 ----------
@@ -633,11 +722,17 @@ async function renderSettings() {
       <p class="tip">${native && perm === 'inexact' && st.notify ? '⚠️ 알림은 켜졌지만 \'정확한 시간 알림\'이 꺼져 있어 몇 분 늦을 수 있어요. 아래 버튼을 다시 눌러 허용해주세요.' : perm === 'granted' && st.notify ? '✅ 알림 켜짐 — 운동할 때까지 30분마다 다시 알려줘요.' : perm === 'denied' ? '❌ 알림이 차단돼 있어요. 휴대폰 설정 → 앱 → Chrome → 알림에서 허용해주세요.' : perm === 'unsupported' ? '이 브라우저는 알림을 지원하지 않아요.' : '아래 버튼을 눌러 알림을 허용해주세요.'}</p>
       <button class="btn" data-notify>${st.notify && perm === 'granted' ? '알림 테스트 보내기' : '알림 켜기'}</button>
       ${native ? '<p class="tip">📱 설치 앱이라 앱을 꺼둬도 정해진 시간에 알림이 와요.</p>' : '<p class="warn"><b>참고:</b> 웹 버전은 앱을 완전히 닫아두면 알림이 늦거나 안 올 수 있어요. 설치 앱(APK)을 쓰면 꺼져 있어도 와요.</p>'}</div>
+    <div class="card"><h2>📈 운동 프로그램</h2>
+      <div class="seg"><button data-place="home" class="${S.program.place !== 'gym' ? 'on' : ''}">🏠 집</button><button data-place="gym" class="${S.program.place === 'gym' ? 'on' : ''}">🏋️ 헬스장</button></div>
+      <div class="seg">${PHASE_NAMES.map((n, i) => `<button data-phase="${i + 1}" class="${(S.program.phase || 1) === i + 1 ? 'on' : ''}">${n.split(' · ')[0]}</button>`).join('')}</div>
+      <p class="tip">${(() => { const pp = phaseProgress(S.log, S.program, now()); return `${PHASE_NAMES[pp.phase - 1]} · ${pp.weeks}주차 · 근력 운동 ${pp.sessions}회 (다음 단계 조건: 4주 + 10회)`; })()}</p>
+      <p class="tip">근력 운동 날의 본 운동만 바뀌어요. 걷기·스트레칭은 그대로예요.</p></div>
     <div class="card"><h2>🔥 준비·마무리 운동</h2><label class="field">본 운동 앞뒤에 자동으로 넣기<input type="checkbox" data-warmcool ${S.settings.warmcool !== false ? 'checked' : ''}></label>
       <p class="tip">켜두면 부상이 줄고 경험치도 +30 더 받아요.</p></div>
     <div class="card"><h2>🎯 내 정보·목표</h2><p class="sub">${S.profile ? `목표 ${S.profile.goalWeight}kg · 하루 ${targetKcal(S.profile)}kcal${weeksToGoal(S.profile) ? ` · 약 ${weeksToGoal(S.profile)}주` : ''}` : '아직 설정하지 않았어요.'}</p>
       <button class="btn" data-reprofile>${S.profile ? '다시 설정하기' : '맞춤 계획 만들기'}</button></div>
-    <div class="card"><h2>💾 기록 백업</h2><p class="sub">기록은 이 휴대폰에만 저장돼요.</p>
+    <div class="card cloud"><h2>☁️ 자동 백업</h2>${cloudCard()}</div>
+    <div class="card"><h2>💾 기록 백업 파일</h2><p class="sub">파일로 직접 저장하거나 불러올 수 있어요.</p>
       <div class="row"><button class="btn ghost" data-export>백업 파일 저장</button><button class="btn ghost" data-import>백업 불러오기</button></div>
       <input type="file" accept="application/json" hidden data-file></div>
     ${native ? '' : '<div class="card"><h2>앱 설치</h2><p class="sub">Chrome 메뉴(⋮) → <b>홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요.</p></div>'}
@@ -661,6 +756,9 @@ async function renderSettings() {
     renderSettings();
   });
   $('[data-reprofile]', view).addEventListener('click', openOnboarding);
+  bindCloud(view);
+  view.querySelectorAll('[data-place]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.place !== (S.program.place || 'home')) setPhase(S.program.phase || 1, b.dataset.place); }));
+  view.querySelectorAll('[data-phase]').forEach((b) => b.addEventListener('click', () => { const n = +b.dataset.phase; if (n !== (S.program.phase || 1) && confirm(`${PHASE_NAMES[n - 1]}(으)로 바꿀까요?`)) setPhase(n); }));
   $('[data-warmcool]', view).addEventListener('change', (e) => { S.settings.warmcool = e.target.checked; save(); toast(e.target.checked ? '준비·마무리 운동을 넣을게요' : '본 운동만 할게요'); });
   $('[data-export]', view).addEventListener('click', () => {
     const a = document.createElement('a');
@@ -682,6 +780,37 @@ async function renderSettings() {
   });
 }
 
+// ---------- 자동 백업 ----------
+function cloudCard() {
+  const c = cloudStatus, when = c.lastPush ? new Date(c.lastPush).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  if (c.user) return `<p class="sub">✅ <b>${c.user}</b> 계정으로 자동 저장 중</p><p class="tip">${c.state === 'error' ? `⚠️ ${c.message}` : when ? `마지막 백업: ${when}` : '백업 확인 중…'}</p>
+    <p class="tip">폰을 바꾸거나 앱을 지웠다 깔아도, 같은 계정으로 로그인하면 기록이 돌아와요.</p>
+    <div class="row"><button class="btn ghost" data-cloud-now>지금 백업</button><button class="btn ghost" data-cloud-out>로그아웃</button></div>`;
+  return `<p class="sub">로그인하면 기록이 인터넷에 자동으로 저장돼요. <b>플래너 앱과 같은 계정</b>을 쓰면 돼요.</p>
+    ${c.state === 'error' ? `<p class="warn">${c.message}</p>` : ''}${c.state === 'checking' ? '<p class="tip">연결 중…</p>' : ''}
+    <label class="mf"><span>이메일</span><input type="email" autocomplete="email" data-cloud-email placeholder="you@example.com"></label>
+    <label class="mf"><span>비밀번호</span><input type="password" autocomplete="current-password" data-cloud-pw placeholder="6자 이상"></label>
+    <div class="row"><button class="btn" data-cloud-in>로그인</button><button class="btn ghost" data-cloud-new>새로 가입</button></div>
+    <button class="plink dark" data-cloud-reset>비밀번호를 잊었어요</button>`;
+}
+function bindCloud(root) {
+  const em = $('[data-cloud-email]', root), pw = $('[data-cloud-pw]', root);
+  const go = async (register) => {
+    if (!em.value || !pw.value) return toast('이메일과 비밀번호를 입력해 주세요');
+    cloudStatus = { ...cloudStatus, state: 'checking' }; renderSettings();
+    try { await cloud.signIn(em.value.trim(), pw.value, register); toast(register ? '가입했어요! 자동 백업을 시작해요' : '로그인했어요'); }
+    catch (e) { cloudStatus = { state: 'error', message: errText(e) }; renderSettings(); }
+  };
+  $('[data-cloud-in]', root)?.addEventListener('click', () => go(false));
+  $('[data-cloud-new]', root)?.addEventListener('click', () => go(true));
+  $('[data-cloud-reset]', root)?.addEventListener('click', async () => {
+    if (!em.value) return toast('이메일을 먼저 입력해 주세요');
+    try { await cloud.reset(em.value.trim()); toast('비밀번호 재설정 메일을 보냈어요'); } catch (e) { toast(errText(e)); }
+  });
+  $('[data-cloud-now]', root)?.addEventListener('click', () => { cloud.push(true); toast('백업했어요'); });
+  $('[data-cloud-out]', root)?.addEventListener('click', async () => { if (confirm('로그아웃하면 자동 백업이 멈춰요. 이 폰의 기록은 그대로 남아요.')) { await cloud.signOut(); renderSettings(); } });
+}
+
 // ---------- 알림 (앱이 열려 있거나 백그라운드에 살아있을 때) ----------
 async function notify(title, body) {
   try {
@@ -700,7 +829,7 @@ function checkReminders() {
     const last = S.nag[k] || 0;
     if (t - last >= 30 * 60 * 1000) {
       S.nag = { ...todayNag(k), [k]: t }; save();
-      const r = ROUTINES[dayKind(d)];
+      const r = routineFor(dayKind(d), S.program);
       notify(last ? '⏰ 아직 운동 안 했어요!' : '💪 운동할 시간이에요', `${r.title} ${r.minutes}분. 지금 시작하면 금방 끝나요.`);
     }
   }
@@ -714,12 +843,27 @@ function checkReminders() {
 setInterval(checkReminders, 30 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); if (overlay.hidden) render(); } });
 
+function startCloud() {
+  cloud = createCloud({
+    getState: () => S,
+    onStatus: (st) => { cloudStatus = st; if (tab === 'settings' && overlay.hidden) renderSettings(); },
+    onRemoteNewer: (data, at) => {
+      const when = new Date(at).toLocaleString('ko-KR');
+      if (confirm(`인터넷에 더 최근 기록(${when})이 있어요. 이 폰의 기록 대신 불러올까요?\n(취소하면 이 폰의 기록을 인터넷에 덮어써요)`)) {
+        localStorage.setItem(KEY, JSON.stringify(data)); S = load(); save(false); render(); toast('기록을 불러왔어요');
+      } else { S.updatedAt = Date.now(); save(false); cloud.push(true); }
+    },
+  });
+  cloud.start();
+}
+
 async function init() {
+  startCloud();
   if (window.Capacitor?.isNativePlatform?.()) {
     try {
       native = await import('./native.js');
-      await native.setupNative(() => { if (overlay.hidden) render(); native.reschedule(S); });
-      native.reschedule(S);
+      await native.setupNative(() => { if (overlay.hidden) render(); native.reschedule(S); native.updateWidget(widgetSnapshot()); });
+      native.reschedule(S); native.updateWidget(widgetSnapshot());
     } catch { native = null; }
   } else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   render();

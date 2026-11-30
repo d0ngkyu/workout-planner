@@ -118,3 +118,17 @@ test('모든 요일 루틴의 준비·마무리 운동과 회복 루틴이 데�
   const m = phaseMinutes(ROUTINES.strength.warmup, EXERCISES);
   assert.ok(m >= 2 && m <= 8, '준비 운동 약 ' + m + '분');
 });
+
+import { routineFor, phaseProgress, PROGRAMS } from '../src/plan.js';
+test('단계 프로그램: 집/헬스장 1~3단계 운동이 모두 있고, 4주+10회면 다음 단계 준비', () => {
+  for (const list of [...PROGRAMS.home, ...PROGRAMS.gym]) for (const id of list) assert.ok(EXERCISES[id], id);
+  assert.deepEqual(routineFor('strength', {}).items, PROGRAMS.home[0]);
+  assert.deepEqual(routineFor('strength', { place: 'gym', phase: 3 }).items, PROGRAMS.gym[2]);
+  assert.equal(routineFor('cardio', { place: 'gym', phase: 2 }), ROUTINES.cardio);
+  const log = {};
+  for (let i = 0; i < 12; i++) log[dateKey(new Date(2026, 10, 2 + i * 2))] = { status: 'done', kind: 'strength' };
+  assert.equal(phaseProgress(log, { phase: 1, since: '2026-11-02' }, new Date(2026, 10, 28)).ready, false); // 3주
+  const p = phaseProgress(log, { phase: 1, since: '2026-11-02' }, new Date(2026, 10, 30));
+  assert.equal(p.ready, true); assert.equal(p.sessions, 12);
+  assert.equal(phaseProgress(log, { phase: 3, since: '2026-11-02' }, new Date(2026, 11, 30)).ready, false); // 마지막 단계
+});

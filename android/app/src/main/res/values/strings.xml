@@ -4,4 +4,5 @@
     <string name="title_activity_main">운동 플래너</string>
     <string name="package_name">io.github.d0ngkyu.workout</string>
     <string name="custom_url_scheme">io.github.d0ngkyu.workout</string>
+    <string name="grow_widget_desc">운동한 만큼 자라는 캐릭터와 오늘 운동 여부</string>
 </resources>

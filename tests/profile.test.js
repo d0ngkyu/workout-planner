@@ -50,3 +50,14 @@ test('실력 수준별 시작 목표: 초급=기본, 상급은 더 높고 최대
   for (const [id, ex] of Object.entries(EXERCISES)) assert.ok(a[id] <= ex.max, id);
   assert.equal(a.chintuck, EXERCISES.chintuck.start); // 늘리지 않는 운동
 });
+
+import { searchFoods, mealFromItems, FOODS } from '../src/foods.js';
+test('음식 검색과 식사 합계', () => {
+  assert.ok(FOODS.length >= 80);
+  assert.equal(searchFoods('닭가슴')[0].name, '닭가슴살');
+  assert.ok(searchFoods('계란').some((f) => f.name === '삶은 달걀'), '다른 이름으로도 검색');
+  assert.equal(searchFoods('').length, 0);
+  const t = mealFromItems([{ name: '흰쌀밥', q: 1 }, { name: '닭가슴살', q: 1.5 }], { kcal: 50 });
+  assert.equal(t.kcal, 310 + 165 + 50); assert.equal(t.protein, Math.round(6 + 34.5));
+  for (const f of FOODS) assert.ok(Math.abs(f.carb * 4 + f.protein * 4 + f.fat * 9 - f.kcal) <= Math.max(60, f.kcal * 0.25) || f.name.match(/소주|막걸리|맥주/), f.name + ' 칼로리-탄단지 대략 일치');
+});
