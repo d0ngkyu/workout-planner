@@ -36,7 +36,13 @@ jobs:
         run: |
           VER=$(grep -oP 'versionName "\K[^"]+' android/app/build.gradle)
           cp android/app/build/outputs/apk/debug/app-debug.apk "workout-planner-test-$VER.apk"
-          gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
-          gh release create test-build "workout-planner-test-$VER.apk" --prerelease --target "$GITHUB_SHA" \
-            --title "테스트 설치 파일 $VER (임시 서명)" \
-            --notes "폰에서 apk 파일을 눌러 받고 설치하세요. 임시 서명이라 새 버전은 기존 앱을 지우고 설치해야 해요(지우기 전에 설정 > 자동 백업 로그인). 커밋 $GITHUB_SHA"
+          FILE="workout-planner-test-$VER.apk"
+          TITLE="테스트 설치 파일 $VER (임시 서명)"
+          NOTES="폰에서 apk 파일을 눌러 받고 설치하세요. 임시 서명이라 새 버전은 기존 앱을 지우고 설치해야 해요(지우기 전에 설정 > 자동 백업 로그인). 커밋 $GITHUB_SHA"
+          if gh release view test-build >/dev/null 2>&1; then
+            for a in $(gh release view test-build --json assets -q '.assets[].name'); do gh release delete-asset test-build "$a" -y; done
+            gh release upload test-build "$FILE"
+            gh release edit test-build --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create test-build "$FILE" --prerelease --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES"
+          fi
