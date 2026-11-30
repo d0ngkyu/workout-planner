@@ -30,4 +30,5 @@
 - 요청: 설치 가능한 앱. 사용자 결정: 서명 키는 Claude가 관리(플래너 키는 사용자 PC 로컬 보관이라 클라우드 세션에서 접근 불가 → 운동 앱 전용 키를 같은 방식으로 PC에 만들 예정).
 - 구현: Capacitor 8 안드로이드 프로젝트(io.github.d0ngkyu.workout, 0.1.0/code1), 앱 아이콘·스플래시·알림 아이콘, 앱이 꺼져도 오는 예약 알림(src/schedule.js·native.js), Actions 서명 전 APK 빌드. 웹 버전 동작 유지(웹에서는 native.js 미로드).
 - 검증: npm test 11개(예약 알림 시간·제외·id 포함), www 묶음 헤드리스 Chrome 시나리오 통과. 이 환경엔 Android SDK 다운로드가 막혀 로컬 gradle 빌드 불가 → Actions 결과로 확인. 실제 폰 설치·알림 미검증.
+- Actions `Android APK` (claude/workout-004, ccb693e) 성공 — 서명 전 APK 생성 확인(웹 조회). main 병합.
 - 남은 일: PC 연결 후 키 생성·서명·downloads 게시. 상세 ANDROID.md.
