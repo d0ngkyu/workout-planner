@@ -2,7 +2,7 @@ import { EXERCISES, videoLink } from './exercises.js';
 import { ROUTINES, MORNING, DAY_NAMES, dayKind, dateKey, defaultLevels, applyProgress, streakDays, skipsThisWeek, isOverdue } from './plan.js';
 import { mountArt } from './figure.js';
 import { MUSCLES, bodyMapSvg } from './bodymap.js';
-import { targetKcal, macros, bmi, bmiLabel, burnKcal, dayTotals, mealKcal, latestWeight, MEALS, weeksToGoal } from './profile.js';
+import { targetKcal, macros, bmi, bmiLabel, burnKcal, dayTotals, mealKcal, latestWeight, MEALS, weeksToGoal, levelTargets, LEVELS } from './profile.js';
 import { startOnboarding, goalCardHtml, curveSvg } from './onboarding.js';
 
 const KEY = 'wp:v1';
@@ -109,9 +109,9 @@ function renderToday() {
   else if (entry?.status === 'done') work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">완료 ✅</span></div><p class="p-big">${r.title}</p><p class="p-sub center">${entry.mini ? '5분 버전 · ' : ''}${entry.minutes ? `${entry.minutes}분 · ` : ''}잘했어요!</p>${itemList(r.items)}`;
   else if (entry?.status === 'skipped') work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">건너뜀</span></div><p class="p-big">${r.title}</p><p class="p-sub center">이유: ${entry.reason}</p>${isToday ? '<button class="pbtn light" data-undo>그래도 지금 할래요</button>' : ''}`;
   else work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">${DAY_NAMES[d.getDay()]}요일 · ${r.minutes}분</span></div>
-    ${overdue ? `<div class="p-alarm">⏰ 아직 안 했어요! 지금 하면 ${r.minutes}분이면 끝나요</div>` : ''}
+    ${overdue ? `<button class="p-alarm" data-routine>⏰ 아직 안 했어요! 지금 하면 ${r.minutes}분이면 끝나요 ›</button>` : ''}
     <p class="p-big">${r.title}</p>${itemList(r.items)}
-    ${isToday ? '<button class="pbtn light" data-start>운동 시작</button><button class="plink" data-skip>오늘은 못 해요</button>' : `<p class="p-sub center">${key < todayKey() ? '기록 없음' : '예정'}</p>`}`;
+    ${isToday ? '<button class="pbtn light" data-routine>운동 보기 ›</button><button class="plink" data-skip>오늘은 못 해요</button>' : `<button class="pbtn light" data-routine>운동 미리 보기 ›</button><p class="p-sub center">${key < todayKey() ? '기록 없음' : '예정'}</p>`}`;
   parts.push(`<section class="panel p-navy ${overdue ? 'shake' : ''}">${work}</section>`);
 
   // 2) 나의 활동
@@ -168,11 +168,43 @@ function renderToday() {
   $('[data-skip]', view)?.addEventListener('click', askSkip);
   $('[data-undo]', view)?.addEventListener('click', () => { delete S.log[todayKey()]; save(); startSession(r.items, 'main'); });
   $('[data-onboard]', view)?.addEventListener('click', openOnboarding);
+  view.querySelectorAll('[data-routine]').forEach((x) => x.addEventListener('click', () => openRoutine(d)));
   $('[data-weight]', view).addEventListener('click', () => editWeight(key));
   view.querySelectorAll('[data-meal]').forEach((x) => x.addEventListener('click', () => editMeal(key, x.dataset.meal)));
   view.querySelectorAll('[data-water]').forEach((x) => x.addEventListener('click', () => {
     S.water ||= {}; S.water[key] = Math.max(0, (S.water[key] || 0) + +x.dataset.water); save(); render();
   }));
+}
+
+// 오늘 운동 상세: 큰 제목 + 몸 그림 + 운동 카드 목록 + 아래 고정 시작 버튼
+const PART_TAG = (muscles) => {
+  const legs = ['quads', 'glutes', 'hamstrings', 'calves'].some((m) => muscles.includes(m));
+  const upper = ['chest', 'triceps', 'shoulders', 'upperback', 'lowerback', 'abs'].some((m) => muscles.includes(m));
+  return legs && upper ? '전신' : legs ? '하체' : upper ? '상체' : '스트레칭';
+};
+function openRoutine(d = now()) {
+  const k = dayKind(d), r = ROUTINES[k], isToday = dateKey(d) === todayKey(), entry = S.log[dateKey(d)];
+  if (k === 'rest') return toast('오늘은 쉬는 날이에요');
+  const primary = [...new Set(r.items.flatMap((id) => EXERCISES[id].muscles.primary))];
+  const secondary = [...new Set(r.items.flatMap((id) => EXERCISES[id].muscles.secondary))].filter((m) => !primary.includes(m));
+  const kg = curWeight(), kcal = burnKcal(k, kg, r.minutes);
+  const lv = LEVELS.find((l) => l.id === S.profile?.level);
+  const cards = r.items.map((id) => { const ex = EXERCISES[id]; return `<button class="rcard" data-ex="${id}">
+      <span class="rthumb">${ex.art ? `<img src="art/${ex.art}/frame-${id === 'squat' ? 2 : 1}.svg" alt="">` : '<span class="noart">🧍</span>'}<i>?</i></span>
+      <span class="rinfo"><b>${ex.name}</b><span>${ex.sets > 1 ? `${ex.sets} 세트 × ${target(id)}${ex.unit}` : `${target(id)}${ex.unit}`}</span>
+      <small>${ex.muscles.primary.map((m) => MUSCLES[m]).join(' · ')}</small></span></button>`; }).join('');
+  showOverlay(`<div class="routine">
+    <div class="r-top"><button class="ob-back" data-close aria-label="뒤로">←</button></div>
+    <div class="r-hero"><div><p class="r-day">${DAY_NAMES[d.getDay()]}요일</p><h1 class="r-title">${r.title}</h1><span class="r-tag">${PART_TAG([...primary, ...secondary])}</span></div>
+      <div class="r-body">${bodyMapSvg({ primary, secondary })}</div></div>
+    <div class="r-info"><div><small>예상 시간</small><b>${r.minutes}분</b></div><div><small>소모 칼로리</small><b>${kg ? `약 ${kcal}kcal` : '-'}</b></div><div><small>레벨</small><b>${lv ? lv.label : '초급'}</b></div></div>
+    <h2 class="r-count">운동 ${r.items.length}개</h2>
+    <div class="r-list">${cards}</div>
+    <p class="tip center">카드를 누르면 자세 설명을 볼 수 있어요</p>
+    <div class="r-bottom">${isToday && !entry ? '<button class="ob-next blue" data-go-start>시작</button>' : `<button class="ob-next" data-close>${entry?.status === 'done' ? '오늘 완료 ✅' : '닫기'}</button>`}</div></div>`);
+  overlay.querySelectorAll('[data-close]').forEach((x) => x.addEventListener('click', closeOverlay));
+  overlay.querySelectorAll('[data-ex]').forEach((x) => x.addEventListener('click', () => openGuide(x.dataset.ex, () => openRoutine(d))));
+  $('[data-go-start]', overlay)?.addEventListener('click', () => startSession(r.items, 'main'));
 }
 
 // 아래에서 올라오는 입력 창
@@ -218,6 +250,9 @@ function openOnboarding() {
   startOnboarding(overlay, S.profile ? { ...S.profile, remindAt: S.settings.remindAt } : { remindAt: S.settings.remindAt }, {
     onDone: (p) => {
       const { remindAt, ...profile } = p;
+      // 아직 운동 기록이 없으면 실력 수준에 맞춰 시작 목표를 정한다 (기존 진행도는 덮어쓰지 않음)
+      const levelChanged = profile.level && profile.level !== S.profile?.level;
+      if (levelChanged && !Object.values(S.log).some((e) => e.status === 'done')) { S.levels = { ...S.levels, ...levelTargets(EXERCISES, profile.level) }; S.okStreak = {}; }
       S.profile = profile; S.settings.remindAt = remindAt;
       S.weights ||= {}; if (!S.weights[todayKey()]) S.weights[todayKey()] = profile.weight;
       save(); closeOverlay(); toast('맞춤 계획이 완성됐어요 💪');
@@ -290,10 +325,10 @@ function guideHtml(id) {
     <p class="tip">🌬️ 호흡: ${ex.breath}</p><p class="tip">🙂 힘들면: ${ex.easier}</p>${ex.easierArt ? `<div class="easier-art"><img src="art/${ex.easierArt}/frame-2.svg" alt="쉬운 버전 자세"></div>` : ''}
     <p class="tip"><a href="${videoLink(id)}" target="_blank" rel="noopener">▶ 유튜브에서 자세 영상 찾아보기</a></p></div>`;
 }
-function openGuide(id) {
-  showOverlay(`${guideHtml(id)}<button class="btn ghost" data-close>닫기</button>`);
+function openGuide(id, back = null) {
+  showOverlay(`${guideHtml(id)}<button class="btn ghost" data-close>${back ? '← 운동 목록으로' : '닫기'}</button>`);
   stopFigure = fig($('[data-fig]', overlay), id);
-  $('[data-close]', overlay).addEventListener('click', closeOverlay);
+  $('[data-close]', overlay).addEventListener('click', () => (back ? back() : closeOverlay()));
 }
 function renderGuide() {
   const groups = [['💪 근력 (월·수·금)', ROUTINES.strength.items], ['🧘 자세 교정·스트레칭', ['chest', 'chintuck', 'catcow']], ['🚶 걷기', ['walk20', 'walk45']]];

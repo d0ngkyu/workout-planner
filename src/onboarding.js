@@ -1,5 +1,5 @@
 // 첫 설정: 질문 하나씩 → 계획 만드는 중 → 추천 계획 → 식단 → 탄단지 → 나의 목표(서명)
-import { SEXES, GOALS, HABITS, ACTIVITY, SPEEDS, WATER, DIETS, bmr, tdee, targetKcal, weeksToGoal, macros, bmi, bmiLabel, weightCurve } from './profile.js';
+import { SEXES, GOALS, HABITS, LEVELS, ACTIVITY, SPEEDS, WATER, DIETS, bmr, tdee, targetKcal, weeksToGoal, macros, bmi, bmiLabel, weightCurve } from './profile.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -37,7 +37,7 @@ export function goalCardHtml(p, signed) {
 
 export function startOnboarding(overlay, current, { onDone, onSkip }) {
   const p = {
-    sex: null, age: '', height: '', weight: '', goalWeight: '', goals: [], habits: [], activity: null,
+    sex: null, age: '', height: '', weight: '', goalWeight: '', goals: [], habits: [], level: null, activity: null,
     speed: 'rec', water: null, diet: 'normal', remindAt: '22:00', ...current,
   };
   let i = 0;
@@ -52,6 +52,8 @@ export function startOnboarding(overlay, current, { onDone, onSkip }) {
     { id: 'body', title: '나이와 키, 몸무게는요?', sub: '이 정보는 내 폰에만 저장돼요', html: () => num('age', '세', '예: 30', 10, 100) + num('height', 'cm', '예: 170', 100, 230) + num('weight', 'kg', '예: 70', 30, 250), ok: valid.body },
     { id: 'goals', title: '어떤 몸을 원하나요?', sub: '여러 개 선택할 수 있어요', html: () => optionCards(GOALS, p.goals, { multi: true }), multi: 'goals', ok: () => p.goals.length },
     { id: 'habits', title: '평소에 어떤 운동을 하나요?', sub: '여러 개 선택할 수 있어요', html: () => optionCards(HABITS, p.habits, { multi: true }), multi: 'habits', ok: () => p.habits.length },
+    { id: 'level', title: '피트니스 레벨이<br>어떻게 되나요?', sub: '운동 강도를 맞춰 드릴게요', html: () => `<div class="ob-options">${LEVELS.map((l) => `<button class="ob-opt ${p.level === l.id ? 'on' : ''}" data-v="${l.id}" aria-pressed="${p.level === l.id}">
+      <span class="ob-emoji bolts">${[1, 2, 3].map((n) => `<i class="${n <= l.bolts ? 'on' : ''}">⚡</i>`).join('')}</span><span><b>${l.label}</b><small>${l.desc}</small></span></button>`).join('')}</div>`, pick: 'level', ok: () => p.level },
     { id: 'activity', title: '평소 활동량을 알려주세요', sub: '', html: () => optionCards(ACTIVITY, p.activity, { desc: true }), pick: 'activity', ok: () => p.activity },
     { id: 'goalw', title: '목표 체중은요?', sub: () => (p.weight ? `지금 ${p.weight}kg · BMI ${bmi(+p.weight, +p.height)} (${bmiLabel(bmi(+p.weight, +p.height))})` : ''),
       html: () => num('goalWeight', 'kg', '예: 65', 30, 250) + (p.goalWeight && p.height ? `<p class="ob-hint">목표 BMI ${bmi(+p.goalWeight, +p.height)} · ${bmiLabel(bmi(+p.goalWeight, +p.height))}</p>` : ''), ok: valid.goalw },

@@ -11,6 +11,20 @@ export const HABITS = [
   { id: 'walk', label: '걷기 / 등산', emoji: '🚶' }, { id: 'yoga', label: '요가 / 스트레칭', emoji: '🧘' },
   { id: 'none', label: '아직 안 해요', emoji: '🌱' },
 ];
+export const LEVELS = [
+  { id: 'beginner', label: '초급', desc: '6개월 미만 경험', emoji: '⚡', bolts: 1, mul: 1 },
+  { id: 'mid', label: '중급', desc: '6개월 이상 2년 미만 경험', emoji: '⚡⚡', bolts: 2, mul: 1.25 },
+  { id: 'adv', label: '상급', desc: '2년 이상 경험', emoji: '⚡⚡⚡', bolts: 3, mul: 1.5 },
+];
+// 실력 수준에 맞춘 시작 목표 (step 단위로 반올림, 최대치 이하)
+export function levelTargets(exercises, levelId) {
+  const mul = LEVELS.find((l) => l.id === levelId)?.mul ?? 1, out = {};
+  for (const [id, ex] of Object.entries(exercises)) {
+    const step = ex.step || 1;
+    out[id] = ex.step ? Math.min(ex.max, Math.round((ex.start * mul) / step) * step) : ex.start;
+  }
+  return out;
+}
 export const ACTIVITY = [
   { id: 'vlow', label: '매우 적음', desc: '활동이 거의 없는 집돌이 집순이', emoji: '🛌', f: 1.1 },
   { id: 'low', label: '적음', desc: '주로 앉아있는 학생이나 직장인', emoji: '💻', f: 1.2 },

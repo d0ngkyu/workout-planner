@@ -40,3 +40,13 @@ test('운동 소모 칼로리, 식사 합계, 최근 체중, 곡선', () => {
   const c = weightCurve(90, 75, 32);
   assert.equal(c[0].kg, 90); assert.equal(c.at(-1).kg, 75); assert.equal(c.at(-1).week, 32);
 });
+
+import { levelTargets } from '../src/profile.js';
+import { EXERCISES } from '../src/exercises.js';
+test('실력 수준별 시작 목표: 초급=기본, 상급은 더 높고 최대치 이하', () => {
+  const b = levelTargets(EXERCISES, 'beginner'), a = levelTargets(EXERCISES, 'adv');
+  assert.equal(b.squat, EXERCISES.squat.start); assert.equal(b.pushup, 8);
+  assert.ok(a.squat > b.squat && a.pushup > b.pushup);
+  for (const [id, ex] of Object.entries(EXERCISES)) assert.ok(a[id] <= ex.max, id);
+  assert.equal(a.chintuck, EXERCISES.chintuck.start); // 늘리지 않는 운동
+});
