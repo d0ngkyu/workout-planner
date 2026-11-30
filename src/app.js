@@ -2,6 +2,8 @@ import { EXERCISES, videoLink } from './exercises.js';
 import { ROUTINES, MORNING, DAY_NAMES, dayKind, dateKey, defaultLevels, applyProgress, streakDays, skipsThisWeek, isOverdue } from './plan.js';
 import { mountArt } from './figure.js';
 import { MUSCLES, bodyMapSvg } from './bodymap.js';
+import { targetKcal, macros, bmi, bmiLabel, burnKcal, dayTotals, mealKcal, latestWeight, MEALS, weeksToGoal } from './profile.js';
+import { startOnboarding, goalCardHtml, curveSvg } from './onboarding.js';
 
 const KEY = 'wp:v1';
 // 안드로이드 앱이면 네이티브 알림 모듈을 불러온다 (웹에서는 불러오지 않음)
@@ -75,52 +77,153 @@ function bindExLinks(root) {
   root.querySelectorAll('[data-ex]').forEach((b) => b.addEventListener('click', () => openGuide(b.dataset.ex)));
 }
 
+let viewDate = null; // 홈에서 보고 있는 날짜 (null = 오늘)
+const curDay = () => viewDate || now();
+const curKey = () => dateKey(curDay());
+function shiftDay(n) {
+  const d = new Date(curDay()); d.setDate(d.getDate() + n);
+  viewDate = dateKey(d) === todayKey() ? null : d; render();
+}
+const fmtMD = (d) => `${d.getMonth() + 1}.${d.getDate()}`;
+const curWeight = (key = curKey()) => latestWeight(S.weights, S.profile?.weight ?? null, key);
+
 function renderToday() {
-  const d = now(), k = dayKind(d), r = ROUTINES[k], entry = S.log[todayKey()];
+  const d = curDay(), key = curKey(), isToday = key === todayKey(), k = dayKind(d), r = ROUTINES[k], entry = S.log[key];
+  const prev = new Date(d); prev.setDate(d.getDate() - 1);
+  const next = new Date(d); next.setDate(d.getDate() + 1);
   const parts = [];
 
-  if (isOverdue(S.log, d, S.settings.remindAt)) {
-    parts.push(`<div class="card alarm"><h2>⏰ 아직 오늘 운동을 안 했어요!</h2>
-      <p class="sub">지금 시작하면 ${r.minutes}분이면 끝나요. 미루면 내일 더 하기 싫어져요.</p>
-      <button class="btn" style="background:#fff;color:var(--bad)" data-start>지금 바로 시작</button></div>`);
+  parts.push(`<div class="daybar"><button data-day="-1">‹ ${fmtMD(prev)} ${DAY_NAMES[prev.getDay()]}</button>
+    <b>${fmtMD(d)} ${isToday ? '<span class="today-pill">오늘</span>' : DAY_NAMES[d.getDay()]}</b>
+    <button data-day="1" ${isToday ? 'disabled' : ''}>${fmtMD(next)} ${DAY_NAMES[next.getDay()]} ›</button></div>`);
+
+  if (!S.profile) {
+    parts.push(`<section class="panel p-white"><h2 class="p-title">맞춤 계획 받기</h2><p class="p-sub">몇 가지만 답하면 목표 칼로리·기간·탄단지를 계산해드려요.</p>
+      <button class="pbtn dark" data-onboard>내 정보 입력하기</button></section>`);
   }
 
-  if (!S.morning[todayKey()]) {
-    parts.push(`<div class="card"><div class="row"><div><h2>☀️ 아침 자세 스트레칭</h2><p class="sub">가슴 펴기 + 턱 당기기 · 3분</p></div>
-      <button class="btn ghost" style="flex:0 0 auto;width:auto;padding:0 16px;margin:0" data-morning>시작</button></div></div>`);
-  }
+  // 1) 오늘 운동
+  const overdue = isToday && isOverdue(S.log, d, S.settings.remindAt);
+  let work;
+  if (k === 'rest') work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2></div><div class="p-hero">😴</div><p class="p-big">쉬는 날</p><p class="p-sub center">근육은 쉬는 동안 자라요. 푹 쉬어요.</p>`;
+  else if (entry?.status === 'done') work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">완료 ✅</span></div><p class="p-big">${r.title}</p><p class="p-sub center">${entry.mini ? '5분 버전 · ' : ''}${entry.minutes ? `${entry.minutes}분 · ` : ''}잘했어요!</p>${itemList(r.items)}`;
+  else if (entry?.status === 'skipped') work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">건너뜀</span></div><p class="p-big">${r.title}</p><p class="p-sub center">이유: ${entry.reason}</p>${isToday ? '<button class="pbtn light" data-undo>그래도 지금 할래요</button>' : ''}`;
+  else work = `<div class="p-head"><h2 class="p-title">오늘 운동</h2><span class="p-chip">${DAY_NAMES[d.getDay()]}요일 · ${r.minutes}분</span></div>
+    ${overdue ? `<div class="p-alarm">⏰ 아직 안 했어요! 지금 하면 ${r.minutes}분이면 끝나요</div>` : ''}
+    <p class="p-big">${r.title}</p>${itemList(r.items)}
+    ${isToday ? '<button class="pbtn light" data-start>운동 시작</button><button class="plink" data-skip>오늘은 못 해요</button>' : `<p class="p-sub center">${key < todayKey() ? '기록 없음' : '예정'}</p>`}`;
+  parts.push(`<section class="panel p-navy ${overdue ? 'shake' : ''}">${work}</section>`);
 
-  if (k === 'rest') {
-    parts.push(`<div class="card"><h2>😴 오늘은 쉬는 날</h2><p class="sub">근육은 쉬는 동안 자라요. 푹 쉬고, 저녁에 다음 주 운동 요일만 확인해두세요.</p></div>`);
-  } else if (entry?.status === 'done') {
-    parts.push(`<div class="card done"><h2>✅ 오늘 운동 완료!</h2><p class="sub">${r.title}${entry.mini ? ' (5분 버전)' : ''} · 잘했어요. 내일도 이 시간에 만나요.</p>${itemList(r.items)}</div>`);
-  } else if (entry?.status === 'skipped') {
-    parts.push(`<div class="card"><h2>오늘은 건너뛰었어요</h2><p class="sub">이유: ${entry.reason}. 내일은 꼭 해요!</p>
-      <button class="btn ghost" data-undo>그래도 지금 할래요</button></div>`);
-  } else {
-    parts.push(`<div class="card"><p class="sub">${DAY_NAMES[d.getDay()]}요일 · 약 ${r.minutes}분</p><h2 class="big">${r.title}</h2>
-      ${itemList(r.items)}<p class="tip">운동 이름을 누르면 자세 설명을 볼 수 있어요.</p>
-      <button class="btn" data-start>운동 시작</button>
-      <button class="btn ghost" data-skip>오늘은 못 해요</button></div>`);
-  }
+  // 2) 나의 활동
+  const kg = curWeight();
+  const mins = (entry?.status === 'done' ? entry.minutes || 0 : 0) + (S.morningMin?.[key] || 0);
+  const burn = (entry?.status === 'done' ? burnKcal(entry.mini ? 'mini' : entry.kind, kg, entry.minutes || 0) : 0) + burnKcal('morning', kg, S.morningMin?.[key] || 0);
+  parts.push(`<section class="panel p-green"><div class="p-head"><h2 class="p-title">나의 활동</h2></div>
+    <p class="p-q">오늘 내 운동 시간은?</p><p class="p-num">${mins}<small>분</small></p>
+    <p class="p-line">🔥 소모량 <b>${kg ? `${burn}kcal` : '체중 입력 필요'}</b></p>
+    <div class="p-row"><span>☀️ 아침 자세 스트레칭</span>${S.morning[key] ? '<b>완료 ✅</b>' : isToday ? '<button class="pbtn mini light" data-morning>3분 시작</button>' : '<b>-</b>'}</div></section>`);
 
-  // 이번 주 미리보기
+  // 3) 나의 하루 (식단)
+  const meals = S.meals?.[key] || {}, tot = dayTotals(meals);
+  const tk = S.profile ? targetKcal(S.profile) : null, mac = tk ? macros(tk, S.profile.diet) : null;
+  const bar = (k2, label) => `<div class="mbar"><small>${label}</small><i><b style="width:${mac ? Math.min(100, (tot[k2] / mac[k2]) * 100) : 0}%"></b></i><span>${tot[k2]}${mac ? ` / ${mac[k2]}` : ''}g</span></div>`;
+  parts.push(`<section class="panel p-blue"><div class="p-head"><h2 class="p-title">나의 하루</h2></div>
+    <p class="p-num">${tot.kcal}<small> / ${tk ?? '-'} kcal</small></p>
+    <p class="p-line">🔥 ${burn}kcal 소모 · ${tk ? (tk + burn - tot.kcal >= 0 ? `<b class="good">${tk + burn - tot.kcal}kcal</b> 더 먹을 수 있어요` : `<b class="over">${tot.kcal - tk - burn}kcal</b> 넘었어요`) : '목표를 설정하면 계산돼요'}</p>
+    <div class="mbars">${bar('carb', '탄수')}${bar('protein', '단백질')}${bar('fat', '지방')}</div>
+    <div class="meals">${MEALS.map((m) => { const v = meals[m.id]; return `<button class="meal" data-meal="${m.id}"><span class="me">${m.emoji}</span><span class="plus">${v ? '✎' : '+'}</span>
+      <b>${m.label}</b><small>${v?.fasted ? `✔ ${m.skip}` : v ? `${mealKcal(v)}kcal` : `○ ${m.skip}?`}</small></button>`; }).join('')}</div></section>`);
+
+  // 4) 나의 변화 (체중)
+  const w = curWeight(), prevW = latestWeight(S.weights, S.profile?.weight ?? null, dateKey(prev));
+  const b = w && S.profile?.height ? bmi(w, S.profile.height) : null;
+  parts.push(`<section class="panel p-orange"><div class="p-head"><h2 class="p-title">나의 변화</h2></div>
+    ${w ? `<p class="p-q">이전보다 ${prevW && w !== prevW ? `${w < prevW ? '-' : '+'}${Math.abs(Math.round((w - prevW) * 10) / 10)}` : '-0'}kg</p><p class="p-num">${w}<small> kg</small></p>` : '<p class="p-num">-<small> kg</small></p>'}
+    ${b ? `<p class="p-line">😊 나의 BMI ${b} · ${bmiLabel(b)}</p>` : ''}
+    ${S.profile?.goalWeight && w ? `<p class="p-line">🎯 목표 ${S.profile.goalWeight}kg까지 ${Math.max(0, Math.round((w - S.profile.goalWeight) * 10) / 10)}kg</p>` : ''}
+    <button class="pbtn light" data-weight>${S.weights?.[key] ? '수정하기' : '체중 기록하기'}</button></section>`);
+
+  // 5) 물
+  const cups = S.water?.[key] || 0;
+  parts.push(`<section class="panel p-sky"><div class="p-head"><h2 class="p-title">물</h2><span class="p-chip">💧 2L 마시기 도전!</span></div>
+    <div class="water"><button data-water="-1" aria-label="한 컵 빼기">−</button><p class="p-num">${(cups * 0.25).toFixed(2).replace(/0$/, '')}<small>L</small></p><button data-water="1" aria-label="한 컵 더하기">+</button></div>
+    <p class="p-sub center">컵 크기 250ml · ${cups}잔</p></section>`);
+
+  // 이번 주
   const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
   const week = [1, 2, 3, 4, 5, 6, 0].map((wd, idx) => {
     const x = new Date(monday); x.setDate(monday.getDate() + idx);
     const e = S.log[dateKey(x)], kk = dayKind(x);
     const icon = kk === 'rest' ? '😴' : e?.status === 'done' ? '✅' : e?.status === 'skipped' ? '❌' : { strength: '💪', cardio: '🚶', outdoor: '🌳' }[kk];
-    return `<span class="${dateKey(x) === todayKey() ? 't' : ''}">${DAY_NAMES[wd]}<br>${icon}</span>`;
+    return `<span class="${dateKey(x) === key ? 't' : ''}">${DAY_NAMES[wd]}<br>${icon}</span>`;
   }).join('');
-  parts.push(`<div class="card"><h2>이번 주</h2><div class="cal" style="margin-top:8px">${week}</div>
-    <p class="tip">💪 근력 · 🚶 걷기+스트레칭 · 🌳 야외 걷기 · 😴 휴식</p></div>`);
+  parts.push(`<section class="panel p-white"><h2 class="p-title">이번 주</h2><div class="cal" style="margin-top:10px">${week}</div>
+    <p class="tip">💪 근력 · 🚶 걷기+스트레칭 · 🌳 야외 걷기 · 😴 휴식</p></section>`);
 
   view.innerHTML = parts.join('');
   bindExLinks(view);
-  view.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => startSession(r.items, 'main')));
+  view.querySelectorAll('[data-day]').forEach((x) => x.addEventListener('click', () => shiftDay(+x.dataset.day)));
+  view.querySelectorAll('[data-start]').forEach((x) => x.addEventListener('click', () => startSession(r.items, 'main')));
   $('[data-morning]', view)?.addEventListener('click', () => startSession(MORNING, 'morning'));
   $('[data-skip]', view)?.addEventListener('click', askSkip);
   $('[data-undo]', view)?.addEventListener('click', () => { delete S.log[todayKey()]; save(); startSession(r.items, 'main'); });
+  $('[data-onboard]', view)?.addEventListener('click', openOnboarding);
+  $('[data-weight]', view).addEventListener('click', () => editWeight(key));
+  view.querySelectorAll('[data-meal]').forEach((x) => x.addEventListener('click', () => editMeal(key, x.dataset.meal)));
+  view.querySelectorAll('[data-water]').forEach((x) => x.addEventListener('click', () => {
+    S.water ||= {}; S.water[key] = Math.max(0, (S.water[key] || 0) + +x.dataset.water); save(); render();
+  }));
+}
+
+// 아래에서 올라오는 입력 창
+function sheet(html, onReady) {
+  showOverlay(`<div class="sheet-wrap"><div class="sheet"><i class="grab"></i>${html}</div></div>`);
+  overlay.classList.add('dim');
+  $('.sheet-wrap', overlay).addEventListener('click', (e) => { if (e.target.classList.contains('sheet-wrap')) closeOverlay(); });
+  onReady?.($('.sheet', overlay));
+}
+function editWeight(key) {
+  const cur = S.weights?.[key] ?? curWeight(key) ?? '';
+  sheet(`<h2 class="sheet-title">${key === todayKey() ? '오늘' : key} 체중</h2>
+    <label class="ob-num"><input type="number" inputmode="decimal" step="0.1" min="30" max="250" value="${cur}" data-w><span>kg</span></label>
+    <button class="ob-next" data-ok>저장</button>${S.weights?.[key] ? '<button class="plink dark" data-del>이 날 기록 지우기</button>' : ''}`, (el) => {
+    const inp = $('[data-w]', el); inp.focus(); inp.select();
+    $('[data-ok]', el).addEventListener('click', () => {
+      const v = Math.round(parseFloat(inp.value) * 10) / 10;
+      if (!(v >= 30 && v <= 250)) return toast('30~250kg 사이로 입력해주세요');
+      S.weights ||= {}; S.weights[key] = v; save(); closeOverlay(); toast('체중을 기록했어요');
+    });
+    $('[data-del]', el)?.addEventListener('click', () => { delete S.weights[key]; save(); closeOverlay(); });
+  });
+}
+function editMeal(key, id) {
+  const m = MEALS.find((x) => x.id === id), v = S.meals?.[key]?.[id] || {};
+  const f = (k, label, unit) => `<label class="mf"><span>${label}</span><input type="number" inputmode="numeric" min="0" data-f="${k}" value="${v[k] ?? ''}" placeholder="0"><small>${unit}</small></label>`;
+  sheet(`<h2 class="sheet-title">${m.emoji} ${m.label}</h2>
+    <button class="fast ${v.fasted ? 'on' : ''}" data-fast>✔ ${m.skip}</button>
+    <p class="ob-sub">먹었다면 칼로리를 적어주세요. 모르면 탄단지만 적어도 계산돼요.</p>
+    ${f('kcal', '칼로리', 'kcal')}${f('carb', '탄수화물', 'g')}${f('protein', '단백질', 'g')}${f('fat', '지방', 'g')}
+    <button class="ob-next" data-ok>저장</button>${S.meals?.[key]?.[id] ? '<button class="plink dark" data-del>기록 지우기</button>' : ''}`, (el) => {
+    const put = (val) => { S.meals ||= {}; S.meals[key] ||= {}; if (val) S.meals[key][id] = val; else delete S.meals[key][id]; save(); closeOverlay(); };
+    $('[data-fast]', el).addEventListener('click', () => put({ fasted: true }));
+    $('[data-ok]', el).addEventListener('click', () => {
+      const val = {}; el.querySelectorAll('[data-f]').forEach((i) => { const n = Math.max(0, Math.round(+i.value || 0)); if (n) val[i.dataset.f] = n; });
+      put(Object.keys(val).length ? val : null);
+    });
+    $('[data-del]', el)?.addEventListener('click', () => put(null));
+  });
+}
+
+function openOnboarding() {
+  startOnboarding(overlay, S.profile ? { ...S.profile, remindAt: S.settings.remindAt } : { remindAt: S.settings.remindAt }, {
+    onDone: (p) => {
+      const { remindAt, ...profile } = p;
+      S.profile = profile; S.settings.remindAt = remindAt;
+      S.weights ||= {}; if (!S.weights[todayKey()]) S.weights[todayKey()] = profile.weight;
+      save(); closeOverlay(); toast('맞춤 계획이 완성됐어요 💪');
+    },
+    onSkip: () => { S.onboardSkipped = true; save(); closeOverlay(); },
+  });
 }
 
 function askSkip() {
@@ -157,12 +260,12 @@ function recordSkip(reason) {
 let stopFigure = null, ticker = null, wake = null;
 function cleanupOverlay() { stopFigure?.(); stopFigure = null; clearInterval(ticker); ticker = null; }
 function showOverlay(html) {
-  cleanupOverlay();
+  cleanupOverlay(); overlay.classList.remove('dim');
   overlay.innerHTML = `<div>${html}</div>`; overlay.hidden = false; overlay.scrollTop = 0;
   document.body.style.overflow = 'hidden';
 }
 function closeOverlay() {
-  cleanupOverlay(); overlay.hidden = true; overlay.innerHTML = ''; document.body.style.overflow = '';
+  cleanupOverlay(); overlay.classList.remove('dim'); overlay.hidden = true; overlay.innerHTML = ''; document.body.style.overflow = '';
   wake?.release?.(); wake = null; render();
 }
 
@@ -203,7 +306,7 @@ function renderGuide() {
 async function startSession(items, mode) {
   try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
   const plan = items.map((id) => ({ id, sets: mode === 'mini' ? 1 : EXERCISES[id].sets }));
-  const results = {};
+  const results = {}, startedAt = Date.now();
   let i = 0, set = 0;
 
   const header = () => `<div class="row"><p class="sub">${i + 1}/${plan.length} · ${EXERCISES[plan[i].id].name}</p>
@@ -292,14 +395,15 @@ async function startSession(items, mode) {
 
   function finish() {
     let changes = [];
+    const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
     if (mode === 'morning') {
-      S.morning[todayKey()] = true;
+      S.morning[todayKey()] = true; S.morningMin ||= {}; S.morningMin[todayKey()] = minutes;
     } else {
       if (mode === 'main') {
         const r = applyProgress(S.levels, S.okStreak, results);
         S.levels = r.levels; S.okStreak = r.okStreak; changes = r.changes;
       }
-      S.log[todayKey()] = { status: 'done', mini: mode === 'mini', results, at: Date.now(), kind: dayKind(now()) };
+      S.log[todayKey()] = { status: 'done', mini: mode === 'mini', results, minutes, at: Date.now(), kind: dayKind(now()) };
     }
     save();
     const up = changes.map((c) => `<li><span>${EXERCISES[c.id].name}</span><span class="pill">${c.from} → ${c.to}${EXERCISES[c.id].unit}</span></li>`).join('');
@@ -335,7 +439,21 @@ function renderHistory() {
     if (k === todayKey()) c += ' t';
     cells += `<span class="${c}" ${future ? 'style="opacity:.35"' : ''}>${x.getDate()}</span>`;
   }
-  view.innerHTML = `<div class="card"><div class="row" style="text-align:center">
+  // 체중 변화 그래프
+  const wk = Object.keys(S.weights || {}).sort().slice(-30);
+  let wchart = '<p class="sub">체중을 기록하면 그래프가 그려져요.</p>';
+  if (wk.length >= 2) {
+    const vals = wk.map((k) => S.weights[k]), goal = S.profile?.goalWeight;
+    const hi = Math.max(...vals, goal || 0) + 1, lo = Math.min(...vals, goal || 999) - 1;
+    const x = (i) => 10 + (i / (wk.length - 1)) * 300, y = (v) => 10 + ((hi - v) / (hi - lo)) * 110;
+    wchart = `<svg class="wchart" viewBox="0 0 320 140">${goal ? `<line x1="10" x2="310" y1="${y(goal)}" y2="${y(goal)}" stroke="#2b7bff" stroke-dasharray="4 4"/><text x="310" y="${y(goal) - 4}" text-anchor="end" font-size="10" fill="#2b7bff">목표 ${goal}kg</text>` : ''}
+      <polyline fill="none" stroke="#ff7a3d" stroke-width="3" stroke-linejoin="round" points="${vals.map((v, i) => `${x(i)},${y(v)}`).join(' ')}"/>
+      ${vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="#ff7a3d"/>`).join('')}
+      <text x="10" y="136" font-size="10" fill="#8b9099">${wk[0].slice(5)}</text><text x="310" y="136" font-size="10" fill="#8b9099" text-anchor="end">${wk.at(-1).slice(5)} · ${vals.at(-1)}kg</text></svg>`;
+  }
+  view.innerHTML = `${S.profile ? `<section class="panel p-white">${goalCardHtml(S.profile, true)}</section>` : ''}
+    <div class="card"><h2>체중 변화</h2>${wchart}</div>
+    <div class="card"><div class="row" style="text-align:center">
       <div><div class="big">${streakDays(S.log, d)}</div><p class="sub">연속 일수</p></div>
       <div><div class="big">${monthDone}</div><p class="sub">이번 달</p></div>
       <div><div class="big">${done}</div><p class="sub">전체</p></div></div></div>
@@ -357,6 +475,8 @@ async function renderSettings() {
       <p class="tip">${native && perm === 'inexact' && st.notify ? '⚠️ 알림은 켜졌지만 \'정확한 시간 알림\'이 꺼져 있어 몇 분 늦을 수 있어요. 아래 버튼을 다시 눌러 허용해주세요.' : perm === 'granted' && st.notify ? '✅ 알림 켜짐 — 운동할 때까지 30분마다 다시 알려줘요.' : perm === 'denied' ? '❌ 알림이 차단돼 있어요. 휴대폰 설정 → 앱 → Chrome → 알림에서 허용해주세요.' : perm === 'unsupported' ? '이 브라우저는 알림을 지원하지 않아요.' : '아래 버튼을 눌러 알림을 허용해주세요.'}</p>
       <button class="btn" data-notify>${st.notify && perm === 'granted' ? '알림 테스트 보내기' : '알림 켜기'}</button>
       ${native ? '<p class="tip">📱 설치 앱이라 앱을 꺼둬도 정해진 시간에 알림이 와요.</p>' : '<p class="warn"><b>참고:</b> 웹 버전은 앱을 완전히 닫아두면 알림이 늦거나 안 올 수 있어요. 설치 앱(APK)을 쓰면 꺼져 있어도 와요.</p>'}</div>
+    <div class="card"><h2>🎯 내 정보·목표</h2><p class="sub">${S.profile ? `목표 ${S.profile.goalWeight}kg · 하루 ${targetKcal(S.profile)}kcal${weeksToGoal(S.profile) ? ` · 약 ${weeksToGoal(S.profile)}주` : ''}` : '아직 설정하지 않았어요.'}</p>
+      <button class="btn" data-reprofile>${S.profile ? '다시 설정하기' : '맞춤 계획 만들기'}</button></div>
     <div class="card"><h2>💾 기록 백업</h2><p class="sub">기록은 이 휴대폰에만 저장돼요.</p>
       <div class="row"><button class="btn ghost" data-export>백업 파일 저장</button><button class="btn ghost" data-import>백업 불러오기</button></div>
       <input type="file" accept="application/json" hidden data-file></div>
@@ -380,6 +500,7 @@ async function renderSettings() {
     notify(first ? '알림이 켜졌어요 💪' : '알림 테스트', `매일 ${S.settings.remindAt}에 운동하라고 알려드릴게요.`);
     renderSettings();
   });
+  $('[data-reprofile]', view).addEventListener('click', openOnboarding);
   $('[data-export]', view).addEventListener('click', () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
@@ -442,5 +563,6 @@ async function init() {
   } else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   render();
   checkReminders();
+  if (!S.profile && !S.onboardSkipped) openOnboarding();
 }
 init();
