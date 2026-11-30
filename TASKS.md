@@ -25,3 +25,9 @@
 - 변경: 막대 그림 제거 → 실제 근육 사람 선화 3단계 그림(Everkinetic·Workout Guide, CC BY-SA 4.0, 원본 그대로 art/에 복사, 출처 CREDITS.md·설정 화면 표기). 1→2→3→2 자동 재생, 누르면 멈춤, 단계별 작은 그림. 운동 중에는 작은 그림만. 푸시업은 무릎 대고 하는 쉬운 버전 그림 추가. 가슴 펴기를 그림에 맞춰 문틀 스트레칭으로 변경. 턱 당기기는 공개 그림이 없어 설명+근육 몸 그림만. 밝은 화면은 색 반전 표시. 오프라인 캐시 wp-v3.
 - 검증: npm test 9개(그림 파일 존재·오프라인 목록 포함), 헤드리스 Chrome 전체 시나리오 통과, 밝은/어두운 7개 운동 스크린샷 육안 확인, JS 오류 0. 실제 폰 미확인.
 - 배포 완료: main 85dbb78 Pages 배포 후 공개 src/figure.js(mountArt) 원격 조회 확인. 배포 잠금 해제.
+
+## WORKOUT-004 · 2026-11-30 · Claude (개발·배포·서명 담당)
+- 요청: 설치 가능한 앱. 사용자 결정: 서명 키는 Claude가 관리(플래너 키는 사용자 PC 로컬 보관이라 클라우드 세션에서 접근 불가 → 운동 앱 전용 키를 같은 방식으로 PC에 만들 예정).
+- 구현: Capacitor 8 안드로이드 프로젝트(io.github.d0ngkyu.workout, 0.1.0/code1), 앱 아이콘·스플래시·알림 아이콘, 앱이 꺼져도 오는 예약 알림(src/schedule.js·native.js), Actions 서명 전 APK 빌드. 웹 버전 동작 유지(웹에서는 native.js 미로드).
+- 검증: npm test 11개(예약 알림 시간·제외·id 포함), www 묶음 헤드리스 Chrome 시나리오 통과. 이 환경엔 Android SDK 다운로드가 막혀 로컬 gradle 빌드 불가 → Actions 결과로 확인. 실제 폰 설치·알림 미검증.
+- 남은 일: PC 연결 후 키 생성·서명·downloads 게시. 상세 ANDROID.md.

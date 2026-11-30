@@ -4,6 +4,8 @@ import { mountArt } from './figure.js';
 import { MUSCLES, bodyMapSvg } from './bodymap.js';
 
 const KEY = 'wp:v1';
+// 안드로이드 앱이면 네이티브 알림 모듈을 불러온다 (웹에서는 불러오지 않음)
+let native = null;
 const $ = (s, el = document) => el.querySelector(s);
 const view = $('#view'), overlay = $('#overlay');
 
@@ -22,7 +24,11 @@ function load() {
 }
 let S = load();
 if (!localStorage.getItem(KEY)) save(); // 시작일 기록
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('저장 공간 문제로 기록을 못 남겼어요'); } }
+let rescheduleTimer = 0;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('저장 공간 문제로 기록을 못 남겼어요'); }
+  if (native) { clearTimeout(rescheduleTimer); rescheduleTimer = setTimeout(() => native.reschedule(S), 300); }
+}
 
 // ---------- 공통 ----------
 function toast(msg) {
@@ -341,22 +347,31 @@ function renderHistory() {
 }
 
 // ---------- 설정 ----------
-function renderSettings() {
-  const st = S.settings, perm = 'Notification' in window ? Notification.permission : 'unsupported';
+async function renderSettings() {
+  const st = S.settings;
+  const perm = native ? await native.notifyStatus() : 'Notification' in window ? Notification.permission : 'unsupported';
+  if (tab !== 'settings') return;
   view.innerHTML = `<div class="card"><h2>⏰ 알림</h2>
       <label class="field">운동 알림 (월~토)<input type="time" data-k="remindAt" value="${st.remindAt}"></label>
       <label class="field">아침 스트레칭 알림<input type="time" data-k="morningAt" value="${st.morningAt}"></label>
-      <p class="tip">${perm === 'granted' && st.notify ? '✅ 알림 켜짐 — 운동할 때까지 30분마다 다시 알려줘요.' : perm === 'denied' ? '❌ 알림이 차단돼 있어요. 휴대폰 설정 → 앱 → Chrome → 알림에서 허용해주세요.' : perm === 'unsupported' ? '이 브라우저는 알림을 지원하지 않아요.' : '아래 버튼을 눌러 알림을 허용해주세요.'}</p>
+      <p class="tip">${native && perm === 'inexact' && st.notify ? '⚠️ 알림은 켜졌지만 \'정확한 시간 알림\'이 꺼져 있어 몇 분 늦을 수 있어요. 아래 버튼을 다시 눌러 허용해주세요.' : perm === 'granted' && st.notify ? '✅ 알림 켜짐 — 운동할 때까지 30분마다 다시 알려줘요.' : perm === 'denied' ? '❌ 알림이 차단돼 있어요. 휴대폰 설정 → 앱 → Chrome → 알림에서 허용해주세요.' : perm === 'unsupported' ? '이 브라우저는 알림을 지원하지 않아요.' : '아래 버튼을 눌러 알림을 허용해주세요.'}</p>
       <button class="btn" data-notify>${st.notify && perm === 'granted' ? '알림 테스트 보내기' : '알림 켜기'}</button>
-      <p class="warn"><b>참고:</b> 지금 버전은 앱을 완전히 닫아두면 알림이 늦거나 안 올 수 있어요. 확실하게 하려면 휴대폰 알람도 같은 시간에 맞춰두세요.</p></div>
+      ${native ? '<p class="tip">📱 설치 앱이라 앱을 꺼둬도 정해진 시간에 알림이 와요.</p>' : '<p class="warn"><b>참고:</b> 웹 버전은 앱을 완전히 닫아두면 알림이 늦거나 안 올 수 있어요. 설치 앱(APK)을 쓰면 꺼져 있어도 와요.</p>'}</div>
     <div class="card"><h2>💾 기록 백업</h2><p class="sub">기록은 이 휴대폰에만 저장돼요.</p>
       <div class="row"><button class="btn ghost" data-export>백업 파일 저장</button><button class="btn ghost" data-import>백업 불러오기</button></div>
       <input type="file" accept="application/json" hidden data-file></div>
-    <div class="card"><h2>앱 설치</h2><p class="sub">Chrome 메뉴(⋮) → <b>홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요.</p></div>
+    ${native ? '' : '<div class="card"><h2>앱 설치</h2><p class="sub">Chrome 메뉴(⋮) → <b>홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요.</p></div>'}
     <div class="card"><h2>그림 출처</h2><p class="sub">운동 그림: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>(Bryl Lim) · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a>. 원본 그대로 사용, 밝은 화면에서는 색만 반전해 표시.</p></div>
     <button class="btn ghost" data-reset>모든 기록 지우기</button>`;
   view.querySelectorAll('[data-k]').forEach((inp) => inp.addEventListener('change', () => { S.settings[inp.dataset.k] = inp.value; save(); toast('저장했어요'); }));
   $('[data-notify]', view).addEventListener('click', async () => {
+    if (native) {
+      const r = await native.enableNotifications();
+      if (r === 'denied') { toast('알림이 허용되지 않았어요. 휴대폰 설정에서 허용해주세요'); return renderSettings(); }
+      S.settings.notify = true; save();
+      await native.reschedule(S); await native.testNotification();
+      toast('3초 뒤 테스트 알림이 와요'); return renderSettings();
+    }
     if (!('Notification' in window)) return toast('알림을 지원하지 않는 브라우저예요');
     const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (p !== 'granted') { toast('알림이 허용되지 않았어요'); return renderSettings(); }
@@ -396,6 +411,7 @@ async function notify(title, body) {
 // 오늘 날짜의 알림 기록만 남긴다
 function todayNag(k) { return Object.fromEntries(Object.entries(S.nag || {}).filter(([key]) => key.endsWith(k))); }
 function checkReminders() {
+  if (native) return; // 앱은 예약 알림 사용
   if (!S.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
   const d = now(), k = todayKey(), t = Date.now();
   if (isOverdue(S.log, d, S.settings.remindAt)) {
@@ -416,6 +432,15 @@ function checkReminders() {
 setInterval(checkReminders, 30 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); if (overlay.hidden) render(); } });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-render();
-checkReminders();
+async function init() {
+  if (window.Capacitor?.isNativePlatform?.()) {
+    try {
+      native = await import('./native.js');
+      await native.setupNative(() => { if (overlay.hidden) render(); native.reschedule(S); });
+      native.reschedule(S);
+    } catch { native = null; }
+  } else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  render();
+  checkReminders();
+}
+init();
