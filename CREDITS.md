@@ -43,3 +43,7 @@
 
 ## 근육 지도 좌표
 `src/muscle-data.js`의 앞·뒤 근육 다각형 좌표는 [react-body-highlighter](https://github.com/giavinh79/react-body-highlighter) 2.0.5에서 가져왔다. MIT License, Copyright (c) 2020 GV79. 근육 이름만 이 앱 기준으로 바꿨다. 사람 그림 위 빨간 근육 표시(`src/guide-content.js`의 hl 좌표)는 이 프로젝트에서 직접 그린 것이다.
+
+## 지도
+- 지도 표시: [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause, `vendor/leaflet/LICENSE`)
+- 지도 그림: © [OpenStreetMap](https://www.openstreetmap.org/copyright) 기여자 (ODbL). 화면 오른쪽 아래에 출처 표시. 개인 사용 수준의 적은 요청만 보냄.

@@ -2,6 +2,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { App } from '@capacitor/app';
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { buildSchedule } from './schedule.js';
 
 export const isNative = Capacitor.isNativePlatform();
@@ -61,3 +62,26 @@ export async function updateWidget(snapshot) {
   if (!isNative) return;
   try { await GrowWidget.update({ data: JSON.stringify(snapshot) }); } catch { /* 위젯 미지원 */ }
 }
+
+// ----- 러닝 기록용 (화면이 꺼져도 GPS 기록) -----
+const BackgroundGeolocation = registerPlugin('BackgroundGeolocation');
+const StepCounter = registerPlugin('StepCounter');
+export const runSources = {
+  async startGeo(cb, onErr) {
+    return BackgroundGeolocation.addWatcher({
+      backgroundMessage: '운동 기록 중이에요. 끝나면 앱에서 종료를 눌러 주세요.', backgroundTitle: '운동 플래너 · 기록 중',
+      requestPermissions: true, stale: false, distanceFilter: 0,
+    }, (loc, err) => {
+      if (err) { onErr(err.code === 'NOT_AUTHORIZED' ? '위치 권한이 필요해요. 설정에서 위치를 허용해 주세요' : 'GPS 신호를 찾는 중이에요'); if (err.code === 'NOT_AUTHORIZED' && confirm('위치 권한 설정을 열까요?')) BackgroundGeolocation.openSettings(); return; }
+      if (loc) cb({ lat: loc.latitude, lng: loc.longitude, t: loc.time || Date.now(), acc: loc.accuracy ?? 99 });
+    });
+  },
+  stopGeo(id) { if (id) BackgroundGeolocation.removeWatcher({ id }); },
+  async startSteps() {
+    const r = await StepCounter.start();
+    if (!r.available) throw new Error('no sensor');
+    return { get: async () => (await StepCounter.get()).steps, stop: () => StepCounter.stop() };
+  },
+  speak(text) { TextToSpeech.speak({ text, lang: 'ko-KR', rate: 1.0 }).catch(() => {}); },
+  async keepAwake() { return null; },
+};

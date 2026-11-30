@@ -1,5 +1,8 @@
 // 캐릭터 키우기: 기록에서 경험치·레벨·능력치·배지를 계산한다 (순수 함수 → 테스트 가능)
 import { dayKind, dateKey } from './plan.js';
+import { runXp } from './run.js';
+
+const runsOn = (S, key) => (S.runs || []).filter((r) => dateKey(new Date(r.start)) === key);
 
 export const XP = {
   workout: 100, mini: 40, warm: 15, cool: 15, morning: 20, recovery: 30,
@@ -40,6 +43,9 @@ export const BADGES = [
   { id: 'water7', emoji: '💧', name: '물 2L 7일', desc: '물 2L를 7일 마셨어요', test: (s) => s.waterDays >= 7 },
   { id: 'meal7', emoji: '🍽️', name: '식단 일기 7일', desc: '7일 동안 식사를 기록했어요', test: (s) => s.mealDays >= 7 },
   { id: 'comeback', emoji: '💫', name: '다시 일어서기', desc: '건너뛴 다음 날 다시 운동', test: (s) => s.comebacks >= 1 },
+  { id: 'run1', emoji: '🏃', name: '첫 러닝', desc: 'GPS로 처음 달리기·걷기를 기록했어요', test: (s) => s.runs >= 1 },
+  { id: 'run5k', emoji: '🎽', name: '5km 완주', desc: '한 번에 5km를 움직였어요', test: (s) => s.longestRun >= 5000 },
+  { id: 'run50', emoji: '🗺️', name: '누적 50km', desc: '기록한 거리가 50km를 넘었어요', test: (s) => s.runKm >= 50 },
   { id: 'kg1', emoji: '⚖️', name: '첫 1kg', desc: '시작보다 1kg 감량', test: (s) => s.lostKg >= 1 },
   { id: 'kg5', emoji: '🎯', name: '5kg 감량', desc: '시작보다 5kg 감량', test: (s) => s.lostKg >= 5 },
 ];
@@ -65,16 +71,18 @@ export function dayXp(S, key) {
   if (meals) items.push([`식사 기록 ${meals}개`, Math.min(XP.mealMax, meals * XP.meal)]);
   if ((S.water?.[key] || 0) >= WATER_GOAL) items.push(['물 2L', XP.water]);
   if (S.weights?.[key] != null) items.push(['체중 기록', XP.weight]);
+  for (const r of runsOn(S, key)) items.push([`${r.type === 'walk' ? '걷기' : '러닝'} ${(r.dist / 1000).toFixed(1)}km`, runXp(r)]);
   return items;
 }
 
 export function computeGrowth(S, EX, today = new Date()) {
   const keys = new Set([...Object.keys(S.log || {}), ...Object.keys(S.morning || {}), ...Object.keys(S.recovery || {}),
-    ...Object.keys(S.meals || {}), ...Object.keys(S.water || {}), ...Object.keys(S.weights || {})]);
+    ...Object.keys(S.meals || {}), ...Object.keys(S.water || {}), ...Object.keys(S.weights || {}), ...(S.runs || []).map((r) => dateKey(new Date(r.start)))]);
   const sorted = [...keys].sort();
   let xp = 0;
   const st = { workouts: 0, strength: 0, cardio: 0, mornings: 0, recoveries: 0, stretches: 0, waterDays: 0, mealDays: 0,
-    fullSessions: 0, bestStreak: 0, curStreak: 0, comebacks: 0, fullWeeks: 0, levelUps: 0, lostKg: 0 };
+    fullSessions: 0, bestStreak: 0, curStreak: 0, comebacks: 0, fullWeeks: 0, levelUps: 0, lostKg: 0,
+    runs: (S.runs || []).length, runKm: Math.round((S.runs || []).reduce((a, r) => a + r.dist, 0) / 100) / 10, longestRun: Math.max(0, ...(S.runs || []).map((r) => r.dist)) };
   // 연속 기록(쉬는 날은 건너뜀)을 날짜순으로 계산
   let run = 0;
   for (const k of sorted) {
@@ -120,7 +128,7 @@ export function computeGrowth(S, EX, today = new Date()) {
   const items = BADGES.filter((b) => b.item && badges.includes(b.id)).map((b) => b.item);
   // 능력치 (0~100): 힘=근력 횟수, 체력=걷기 횟수, 유연성=스트레칭 횟수, 꾸준함=최고 연속
   const stat = (n, full) => Math.min(100, Math.round((n / full) * 100));
-  const stats = { power: stat(st.strength, 40), stamina: stat(st.cardio, 40), flex: stat(st.stretches, 80), grit: stat(st.bestStreak, 30) };
+  const stats = { power: stat(st.strength, 40), stamina: stat(st.cardio + st.runs, 40), flex: stat(st.stretches, 80), grit: stat(st.bestStreak, 30) };
   return { xp, ...lv, stage, stats, counts: st, badges, items };
 }
 

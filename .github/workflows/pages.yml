@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci && npm test
-      - run: mkdir _site && cp -r index.html sw.js manifest.webmanifest icon.svg icon-192.png icon-512.png src art CREDITS.md _site/
+      - run: mkdir _site && cp -r index.html sw.js manifest.webmanifest icon.svg icon-192.png icon-512.png src art vendor CREDITS.md _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
       - id: d
