@@ -1,7 +1,7 @@
-import { EXERCISES, framesOf, videoLink } from './exercises.js';
+import { EXERCISES, videoLink } from './exercises.js';
 import { ROUTINES, MORNING, DAY_NAMES, dayKind, dateKey, defaultLevels, applyProgress, streakDays, skipsThisWeek, isOverdue } from './plan.js';
-import { mountFigure } from './figure.js';
-import { MUSCLES, bodyMapSvg, segmentHeat } from './bodymap.js';
+import { mountArt } from './figure.js';
+import { MUSCLES, bodyMapSvg } from './bodymap.js';
 
 const KEY = 'wp:v1';
 const $ = (s, el = document) => el.querySelector(s);
@@ -161,7 +161,7 @@ function closeOverlay() {
 }
 
 // ---------- 자세 안내 ----------
-function fig(el, id) { return mountFigure(el, framesOf(id), { heat: segmentHeat(EXERCISES[id].muscles) }); }
+function fig(el, id, strip = true) { return mountArt(el, EXERCISES[id].art, { strip }); }
 function muscleChips(id, short = false) {
   const { primary, secondary } = EXERCISES[id].muscles;
   const p = primary.map((m) => `<span class="chip hot">${MUSCLES[m]}</span>`).join('');
@@ -178,7 +178,7 @@ function guideHtml(id) {
     <p><b>내 목표:</b> ${amount(id)}</p>
     <ol class="steps">${ex.steps.map((s) => `<li>${s}</li>`).join('')}</ol>
     <div class="warn"><b>이건 조심!</b><ul style="padding-left:18px;margin-top:4px">${ex.mistakes.map((m) => `<li>${m}</li>`).join('')}</ul></div>
-    <p class="tip">🌬️ 호흡: ${ex.breath}</p><p class="tip">🙂 힘들면: ${ex.easier}</p>
+    <p class="tip">🌬️ 호흡: ${ex.breath}</p><p class="tip">🙂 힘들면: ${ex.easier}</p>${ex.easierArt ? `<div class="easier-art"><img src="art/${ex.easierArt}/frame-2.svg" alt="쉬운 버전 자세"></div>` : ''}
     <p class="tip"><a href="${videoLink(id)}" target="_blank" rel="noopener">▶ 유튜브에서 자세 영상 찾아보기</a></p></div>`;
 }
 function openGuide(id) {
@@ -189,7 +189,7 @@ function openGuide(id) {
 function renderGuide() {
   const groups = [['💪 근력 (월·수·금)', ROUTINES.strength.items], ['🧘 자세 교정·스트레칭', ['chest', 'chintuck', 'catcow']], ['🚶 걷기', ['walk20', 'walk45']]];
   view.innerHTML = groups.map(([t, ids]) => `<div class="card"><h2>${t}</h2><ul class="list">${ids.map((id) => `<li><button data-ex="${id}">${EXERCISES[id].name}<br><span class="sub">${EXERCISES[id].muscles.primary.map((m) => MUSCLES[m]).join(' · ')}</span></button><span class="pill">${amount(id)}</span></li>`).join('')}</ul></div>`).join('') +
-    '<p class="tip">그림은 옆에서 본 모습이에요. 처음엔 거울 앞에서 천천히 해보세요.</p>';
+    '<p class="tip">그림을 누르면 멈추고, 아래 작은 그림으로 단계별로 볼 수 있어요. 처음엔 거울 앞에서 천천히 해보세요.</p>';
   bindExLinks(view);
 }
 
@@ -251,7 +251,7 @@ async function startSession(items, mode) {
         finishSet(ex.unit === '분' ? Math.floor(doneSecs / 60) : doneSecs);
       });
     }
-    stopFigure = fig($('[data-fig]', overlay), id);
+    stopFigure = fig($('[data-fig]', overlay), id, false);
     bindQuit();
     $('[data-how]', overlay).addEventListener('click', () => {
       showOverlay(`${guideHtml(id)}<button class="btn" data-back>돌아가기</button>`);
@@ -353,6 +353,7 @@ function renderSettings() {
       <div class="row"><button class="btn ghost" data-export>백업 파일 저장</button><button class="btn ghost" data-import>백업 불러오기</button></div>
       <input type="file" accept="application/json" hidden data-file></div>
     <div class="card"><h2>앱 설치</h2><p class="sub">Chrome 메뉴(⋮) → <b>홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요.</p></div>
+    <div class="card"><h2>그림 출처</h2><p class="sub">운동 그림: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>(Bryl Lim) · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a>. 원본 그대로 사용, 밝은 화면에서는 색만 반전해 표시.</p></div>
     <button class="btn ghost" data-reset>모든 기록 지우기</button>`;
   view.querySelectorAll('[data-k]').forEach((inp) => inp.addEventListener('change', () => { S.settings[inp.dataset.k] = inp.value; save(); toast('저장했어요'); }));
   $('[data-notify]', view).addEventListener('click', async () => {

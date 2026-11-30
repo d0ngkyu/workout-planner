@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyProgress, streakDays, skipsThisWeek, isOverdue, dayKind, dateKey, defaultLevels, ROUTINES, WEEK } from '../src/plan.js';
-import { EXERCISES, framesOf } from '../src/exercises.js';
+import { EXERCISES, artFrames } from '../src/exercises.js';
+import { existsSync, readFileSync } from 'node:fs';
 
 test('요일별 계획: 월수금 근력, 화목 걷기, 토 야외, 일 휴식', () => {
   assert.equal(dayKind(new Date(2026, 10, 30)), 'strength'); // 월
@@ -10,13 +11,19 @@ test('요일별 계획: 월수금 근력, 화목 걷기, 토 야외, 일 휴식'
   assert.equal(dayKind(new Date(2026, 11, 6)), 'rest');      // 일
 });
 
-test('모든 계획 운동은 데이터와 그림이 있다', () => {
+test('모든 계획 운동은 데이터가 있고, 그림이 있으면 3장 모두 존재한다', () => {
   for (const k of Object.values(WEEK)) for (const id of ROUTINES[k].items) {
-    assert.ok(EXERCISES[id], id);
-    const f = framesOf(id);
-    assert.equal(f.length, 2);
-    for (const j of ['head', 'sh', 'el', 'hand', 'hip', 'knee', 'foot']) assert.ok(Array.isArray(f[0][j]) && Array.isArray(f[1][j]), id + j);
+    const ex = EXERCISES[id];
+    assert.ok(ex, id);
+    for (const f of artFrames(ex.art)) assert.ok(existsSync(new URL('../' + f, import.meta.url)), f);
+    if (id !== 'chintuck') assert.equal(artFrames(ex.art).length, 3, id + ' 그림');
   }
+  assert.ok(existsSync(new URL('../art/pushup-knee/frame-2.svg', import.meta.url)));
+});
+
+test('오프라인 저장 목록에 모든 그림이 들어 있다', () => {
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  for (const ex of Object.values(EXERCISES)) for (const f of artFrames(ex.art)) assert.ok(sw.includes(f), f);
 });
 
 test('시작 목표: 사용자 수준(푸시업10·스쿼트15)보다 낮게 시작', () => {
@@ -58,7 +65,7 @@ test('이번 주 건너뜀 횟수와 알림 지남 판정', () => {
   assert.equal(isOverdue({}, new Date(2026, 11, 6, 23), '22:00'), false); // 일요일
 });
 
-import { MUSCLES, bodyMapSvg, regionsOf, segmentHeat } from '../src/bodymap.js';
+import { MUSCLES, bodyMapSvg, regionsOf } from '../src/bodymap.js';
 test('모든 운동에 자극 부위가 있고, 몸 그림에 그 부위가 그려진다', () => {
   const drawn = new Set([...regionsOf('front'), ...regionsOf('back')]);
   for (const [id, ex] of Object.entries(EXERCISES)) {
@@ -69,9 +76,4 @@ test('모든 운동에 자극 부위가 있고, 몸 그림에 그 부위가 그�
     const svg = bodyMapSvg(ex.muscles);
     for (const m of ex.muscles.primary) assert.match(svg, new RegExp(`class="mp" data-m="${m}"`));
   }
-});
-test('막대 그림 색칠: 스쿼트는 다리, 푸시업은 팔', () => {
-  assert.equal(segmentHeat(EXERCISES.squat.muscles).legs, 'hot');
-  assert.equal(segmentHeat(EXERCISES.pushup.muscles).arms, 'hot');
-  assert.equal(segmentHeat(EXERCISES.pushup.muscles).legs, '');
 });

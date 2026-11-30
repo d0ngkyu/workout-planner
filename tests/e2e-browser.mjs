@@ -15,7 +15,7 @@ await page.waitForSelector('.card');
 check(await page.isVisible('text=아직 오늘 운동을 안 했어요'), '22시 이후 경고 배너');
 check(await page.isVisible('text=근력 운동'), '월요일=근력');
 await shot('1-today');
-await page.click('text=스쿼트'); await page.waitForSelector('.figure polyline');
+await page.click('text=스쿼트'); await page.waitForSelector('.art-main img');
 await page.clock.runFor(800); await shot('2-guide');
 await page.click('[data-close]');
 // 운동 진행

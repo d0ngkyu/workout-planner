@@ -58,18 +58,3 @@ export function bodyMapSvg(muscles) {
   return `<svg class="bodymap" viewBox="0 0 200 198" role="img" aria-label="자극 부위: ${muscles.primary.map((m) => MUSCLES[m]).join(', ')}">` +
     side(FRONT, muscles, 0, '앞') + side(BACK, muscles, 100, '뒤') + '</svg>';
 }
-
-// 막대 그림에서 색칠할 마디: 주 자극이 있는 곳은 hot, 보조는 warm
-const SEG = {
-  legs: ['quads', 'glutes', 'hamstrings', 'calves'],
-  arms: ['chest', 'shoulders', 'biceps', 'triceps', 'forearms'],
-  body: ['chest', 'abs', 'obliques', 'upperback', 'lowerback', 'traps'],
-  head: ['neck', 'traps'],
-};
-export function segmentHeat(muscles) {
-  const out = {};
-  for (const [seg, list] of Object.entries(SEG)) {
-    out[seg] = list.some((m) => muscles.primary.includes(m)) ? 'hot' : list.some((m) => muscles.secondary.includes(m)) ? 'warm' : '';
-  }
-  return out;
-}
