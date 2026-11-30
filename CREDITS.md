@@ -16,6 +16,15 @@
 | art/walk | walking |
 | art/chest | doorway-chest-stretch |
 | art/catcow | cat-cow-stretch |
+| art/armcircle | arm-circles |
+| art/legswing | leg-swings-stretch |
+| art/highknee | high-knees |
+| art/hamstring | hamstring-stretch |
+| art/quadstretch | standing-quad-stretch |
+| art/child | childs-pose |
+| art/shoulder | cross-body-shoulder-stretch |
+| art/hipflexor | kneeling-hip-flexor-stretch |
+| art/calfstretch | wall-calf-stretch |
 
 (이전의 단순 몸 그림은 WORKOUT-007에서 아래 근육 지도로 교체됨)
 

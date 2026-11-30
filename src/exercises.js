@@ -127,6 +127,62 @@ export const EXERCISES = {
     breath: '말 때 내쉬고, 펼 때 들이쉬기',
     easier: '움직임을 작게',
   },
+  // ---- 준비 운동 (동적: 몸을 데우고 관절을 깨움) ----
+  armcircle: {
+    art: 'armcircle', phase: 'warmup', muscles: { primary: ['shoulders'], secondary: ['upperback', 'chest'] },
+    name: '팔 돌리기', part: '준비 운동 · 어깨', kind: 'time', unit: '초', sets: 1, start: 30, step: 0, max: 30, rest: 0,
+    steps: ['팔을 옆으로 쭉 뻗어요.', '작은 원으로 앞으로 15초 돌려요.', '반대로 뒤로 15초 돌리며 원을 점점 크게.'],
+    mistakes: ['어깨를 으쓱 → 어깨는 귀에서 멀리'], breath: '편하게', easier: '팔을 굽혀 손을 어깨에 얹고 돌리기',
+  },
+  legswing: {
+    art: 'legswing', phase: 'warmup', sides: true, muscles: { primary: ['hamstrings', 'quads'], secondary: ['glutes'] },
+    name: '다리 앞뒤 흔들기', part: '준비 운동 · 고관절', kind: 'reps', unit: '회', sets: 2, start: 10, step: 0, max: 10, rest: 5,
+    steps: ['벽이나 의자를 한 손으로 잡고 옆으로 서요.', '바깥쪽 다리를 앞뒤로 시계추처럼 흔들어요.', '편한 범위에서 점점 크게. 반대쪽도.'],
+    mistakes: ['허리를 같이 흔듦 → 상체는 세우고 다리만'], breath: '편하게', easier: '작게 흔들기',
+  },
+  highknee: {
+    art: 'highknee', phase: 'warmup', muscles: { primary: ['quads', 'calves'], secondary: ['abs', 'glutes'] },
+    name: '제자리 무릎 들기', part: '준비 운동 · 체온 올리기', kind: 'time', unit: '초', sets: 1, start: 40, step: 0, max: 40, rest: 0,
+    steps: ['제자리에서 걷듯 무릎을 번갈아 골반 높이까지 들어요.', '팔도 같이 흔들어요.', '숨이 살짝 찰 정도로.'],
+    mistakes: ['쿵쿵 뛰기 → 층간소음·무릎 부담. 발 앞쪽으로 사뿐히'], breath: '리듬에 맞춰 편하게', easier: '제자리 걷기',
+  },
+  // ---- 마무리 스트레칭 (정적: 늘린 채 유지) ----
+  quadstretch: {
+    art: 'quadstretch', phase: 'cooldown', sides: true, stretch: true, muscles: { primary: ['quads'], secondary: ['abs'] },
+    name: '허벅지 앞 스트레칭', part: '마무리 · 허벅지 앞', kind: 'time', unit: '초', sets: 2, start: 30, step: 0, max: 30, rest: 5,
+    steps: ['벽을 한 손으로 잡고 서요.', '한쪽 발목을 잡아 뒤꿈치를 엉덩이 쪽으로 당겨요.', '무릎은 아래를 향하게, 30초 유지. 반대쪽도.'],
+    mistakes: ['허리를 젖힘 → 배에 힘, 골반을 살짝 앞으로'], breath: '천천히 깊게', easier: '누워서 옆으로 하기',
+  },
+  hamstring: {
+    art: 'hamstring', phase: 'cooldown', sides: true, stretch: true, muscles: { primary: ['hamstrings'], secondary: ['calves', 'lowerback'] },
+    name: '허벅지 뒤 스트레칭', part: '마무리 · 허벅지 뒤', kind: 'time', unit: '초', sets: 2, start: 30, step: 0, max: 30, rest: 5,
+    steps: ['낮은 의자나 계단에 한쪽 발뒤꿈치를 올려요.', '허리를 편 채 엉덩이를 뒤로 빼며 상체를 숙여요.', '허벅지 뒤가 당기면 30초 유지. 반대쪽도.'],
+    mistakes: ['등을 둥글게 말기 → 허리는 펴고 배꼽을 허벅지 쪽으로'], breath: '천천히 깊게', easier: '바닥에 앉아 한 다리 펴고 숙이기',
+  },
+  hipflexor: {
+    art: 'hipflexor', phase: 'cooldown', sides: true, stretch: true, muscles: { primary: ['quads'], secondary: ['abs', 'glutes'] },
+    name: '고관절 앞 스트레칭', part: '마무리 · 오래 앉아 굳은 골반', kind: 'time', unit: '초', sets: 2, start: 30, step: 0, max: 30, rest: 5,
+    steps: ['한쪽 무릎을 바닥에 대고 런지 자세를 만들어요.', '뒤쪽 엉덩이를 조이며 골반을 앞으로 살짝 밀어요.', '뒤쪽 다리 앞이 당기면 30초 유지. 반대쪽도.'],
+    mistakes: ['허리를 젖히기 → 엉덩이를 조이면 허리 대신 골반 앞이 늘어나요'], breath: '천천히 깊게', easier: '무릎 밑에 수건 깔기',
+  },
+  shoulder: {
+    art: 'shoulder', phase: 'cooldown', sides: true, stretch: true, muscles: { primary: ['shoulders'], secondary: ['upperback', 'triceps'] },
+    name: '어깨 스트레칭', part: '마무리 · 어깨', kind: 'time', unit: '초', sets: 2, start: 20, step: 0, max: 20, rest: 5,
+    steps: ['한 팔을 가슴 앞으로 가로질러 뻗어요.', '반대 팔로 팔꿈치 위를 몸 쪽으로 당겨요.', '20초 유지. 반대쪽도.'],
+    mistakes: ['어깨가 올라감 → 어깨를 내리고 목은 길게'], breath: '천천히 깊게', easier: '살살 당기기',
+  },
+  calfstretch: {
+    art: 'calfstretch', phase: 'cooldown', sides: true, stretch: true, muscles: { primary: ['calves'], secondary: ['hamstrings'] },
+    name: '종아리 스트레칭', part: '마무리 · 종아리', kind: 'time', unit: '초', sets: 2, start: 30, step: 0, max: 30, rest: 5,
+    steps: ['벽을 두 손으로 밀며 한 발을 뒤로 뻗어요.', '뒤쪽 뒤꿈치를 바닥에 붙인 채 몸을 앞으로 기울여요.', '종아리가 당기면 30초 유지. 반대쪽도.'],
+    mistakes: ['뒤꿈치가 들림 → 뒤꿈치를 바닥에 꾹'], breath: '천천히 깊게', easier: '보폭을 줄이기',
+  },
+  child: {
+    art: 'child', phase: 'cooldown', stretch: true, muscles: { primary: ['lowerback', 'upperback'], secondary: ['shoulders', 'glutes'] },
+    name: '아이 자세', part: '마무리 · 등·허리 이완', kind: 'time', unit: '초', sets: 1, start: 40, step: 0, max: 40, rest: 0,
+    steps: ['무릎을 꿇고 앉아 엉덩이를 발뒤꿈치 쪽으로.', '팔을 앞으로 쭉 뻗으며 이마를 바닥에.', '숨을 천천히 쉬며 40초.'],
+    mistakes: ['엉덩이가 들림 → 무릎을 조금 벌리면 편해요'], breath: '배로 천천히', easier: '이마 밑에 베개',
+  },
 };
 
 export function artFrames(artId) {

@@ -102,10 +102,19 @@ test('운동 설명서: 모든 운동에 준비 자세·포인트·실수·변�
   for (const [id, ex] of Object.entries(EXERCISES)) {
     const g = GUIDE[id];
     assert.ok(g && g.about && g.setup.length && g.points.length && g.mistakes.length && g.variations.length, id);
+    if (ex.phase) assert.equal(ex.step, 0, id + ' 준비·마무리는 목표 증가 없음');
     for (const [m, cx, cy] of g.hl || []) {
       assert.ok([...ex.muscles.primary, ...ex.muscles.secondary].includes(m), `${id}:${m}`);
       assert.ok(cx > 0 && cx < 512 && cy > 0 && cy < 512);
     }
-    if (ex.art) assert.ok(g.hl?.length, id + ' 그림 표시');
+    if (ex.art && !ex.phase) assert.ok(g.hl?.length, id + ' 그림 표시');
   }
+});
+
+import { RECOVERY, phaseMinutes } from '../src/plan.js';
+test('모든 요일 루틴의 준비·마무리 운동과 회복 루틴이 데이터에 있다', () => {
+  for (const r of Object.values(ROUTINES)) for (const id of [...r.warmup, ...r.cooldown]) assert.ok(EXERCISES[id], id);
+  for (const id of RECOVERY) assert.ok(EXERCISES[id], id);
+  const m = phaseMinutes(ROUTINES.strength.warmup, EXERCISES);
+  assert.ok(m >= 2 && m <= 8, '준비 운동 약 ' + m + '분');
 });
