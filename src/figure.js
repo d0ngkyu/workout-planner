@@ -4,15 +4,15 @@ const JOINTS = ['head', 'sh', 'mid', 'el', 'hand', 'hip', 'knee', 'foot'];
 
 function withMid(f) { return { ...f, mid: f.mid || [(f.sh[0] + f.hip[0]) / 2, (f.sh[1] + f.hip[1]) / 2] }; }
 
-export function mountFigure(container, frames, { period = 2600 } = {}) {
+export function mountFigure(container, frames, { period = 2600, heat = {} } = {}) {
   const a = withMid(frames[0]), b = withMid(frames[1]);
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 100 100');
   svg.setAttribute('class', 'figure');
   svg.setAttribute('role', 'img');
   svg.innerHTML = '<line class="ground" x1="2" y1="91" x2="98" y2="91"/>' +
-    '<polyline class="body" data-p="sh,mid,hip"/><polyline class="limb" data-p="sh,el,hand"/>' +
-    '<polyline class="limb" data-p="hip,knee,foot"/><circle class="head" r="6"/>';
+    `<polyline class="body ${heat.body || ''}" data-p="sh,mid,hip"/><polyline class="limb ${heat.arms || ''}" data-p="sh,el,hand"/>` +
+    `<polyline class="limb ${heat.legs || ''}" data-p="hip,knee,foot"/><circle class="head ${heat.head || ''}" r="6"/>`;
   container.replaceChildren(svg);
   const lines = [...svg.querySelectorAll('polyline')];
   const head = svg.querySelector('circle');

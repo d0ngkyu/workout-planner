@@ -57,3 +57,21 @@ test('이번 주 건너뜀 횟수와 알림 지남 판정', () => {
   assert.equal(isOverdue({}, new Date(2026, 10, 30, 21, 59), '22:00'), false);
   assert.equal(isOverdue({}, new Date(2026, 11, 6, 23), '22:00'), false); // 일요일
 });
+
+import { MUSCLES, bodyMapSvg, regionsOf, segmentHeat } from '../src/bodymap.js';
+test('모든 운동에 자극 부위가 있고, 몸 그림에 그 부위가 그려진다', () => {
+  const drawn = new Set([...regionsOf('front'), ...regionsOf('back')]);
+  for (const [id, ex] of Object.entries(EXERCISES)) {
+    assert.ok(ex.muscles.primary.length >= 1, id);
+    for (const m of [...ex.muscles.primary, ...ex.muscles.secondary]) {
+      assert.ok(MUSCLES[m], `${id}:${m} 이름`); assert.ok(drawn.has(m), `${id}:${m} 그림`);
+    }
+    const svg = bodyMapSvg(ex.muscles);
+    for (const m of ex.muscles.primary) assert.match(svg, new RegExp(`class="mp" data-m="${m}"`));
+  }
+});
+test('막대 그림 색칠: 스쿼트는 다리, 푸시업은 팔', () => {
+  assert.equal(segmentHeat(EXERCISES.squat.muscles).legs, 'hot');
+  assert.equal(segmentHeat(EXERCISES.pushup.muscles).arms, 'hot');
+  assert.equal(segmentHeat(EXERCISES.pushup.muscles).legs, '');
+});

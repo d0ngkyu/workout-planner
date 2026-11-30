@@ -4,6 +4,7 @@ const P = (o) => o;
 
 export const EXERCISES = {
   squat: {
+    muscles: { primary: ['quads', 'glutes'], secondary: ['hamstrings', 'lowerback', 'calves', 'abs'] },
     name: '스쿼트', part: '허벅지·엉덩이', kind: 'reps', unit: '회', sets: 3, start: 12, step: 2, max: 25,
     rest: 60,
     steps: [
@@ -21,6 +22,7 @@ export const EXERCISES = {
     ],
   },
   pushup: {
+    muscles: { primary: ['chest', 'triceps'], secondary: ['shoulders', 'abs'] },
     name: '푸시업', part: '가슴·팔·어깨', kind: 'reps', unit: '회', sets: 3, start: 8, step: 2, max: 25,
     rest: 60,
     steps: [
@@ -38,6 +40,7 @@ export const EXERCISES = {
     ],
   },
   bridge: {
+    muscles: { primary: ['glutes'], secondary: ['hamstrings', 'lowerback', 'abs'] },
     name: '엉덩이 들기 (브릿지)', part: '엉덩이·허리', kind: 'reps', unit: '회', sets: 3, start: 12, step: 2, max: 25,
     rest: 45,
     steps: [
@@ -55,6 +58,7 @@ export const EXERCISES = {
     ],
   },
   superman: {
+    muscles: { primary: ['lowerback', 'upperback'], secondary: ['glutes', 'hamstrings', 'shoulders'] },
     name: '엎드려 등 들기 (슈퍼맨)', part: '등·자세 교정', kind: 'reps', unit: '회', sets: 3, start: 10, step: 2, max: 20,
     rest: 45,
     steps: [
@@ -72,6 +76,7 @@ export const EXERCISES = {
     ],
   },
   plank: {
+    muscles: { primary: ['abs'], secondary: ['obliques', 'shoulders', 'glutes', 'quads'] },
     name: '플랭크', part: '복근·코어', kind: 'time', unit: '초', sets: 3, start: 20, step: 5, max: 90,
     rest: 45,
     steps: [
@@ -89,6 +94,7 @@ export const EXERCISES = {
     ],
   },
   walk20: {
+    muscles: { primary: ['quads', 'calves', 'glutes'], secondary: ['hamstrings', 'abs'] },
     name: '빠르게 걷기 20분', part: '체력·다이어트', kind: 'time', unit: '분', sets: 1, start: 20, step: 5, max: 40,
     rest: 0,
     steps: ['약간 숨이 차지만 대화는 가능한 속도로.', '팔을 자연스럽게 앞뒤로 흔들어요.', '가슴 펴고 시선은 10m 앞.'],
@@ -101,6 +107,7 @@ export const EXERCISES = {
     ],
   },
   walk45: {
+    muscles: { primary: ['quads', 'calves', 'glutes'], secondary: ['hamstrings', 'abs'] },
     name: '야외 걷기 45분', part: '체력·다이어트', kind: 'time', unit: '분', sets: 1, start: 45, step: 5, max: 60,
     rest: 0,
     steps: ['공원·동네를 빠르게 걸어요.', '가벼운 등산도 좋아요.', '물 챙기기.'],
@@ -110,6 +117,7 @@ export const EXERCISES = {
     frames: null, // walk20 그림 사용
   },
   chest: {
+    muscles: { primary: ['chest', 'shoulders'], secondary: ['upperback'] }, stretch: true,
     name: '가슴 펴기', part: '자세 교정 (굽은 어깨)', kind: 'time', unit: '초', sets: 2, start: 30, step: 0, max: 30,
     rest: 10,
     steps: ['서서 양손을 등 뒤에서 깍지 껴요.', '어깨를 뒤로 모으고 가슴을 앞으로 내밀어요.', '팔을 살짝 아래로 뻗으며 30초 유지.'],
@@ -122,6 +130,7 @@ export const EXERCISES = {
     ],
   },
   chintuck: {
+    muscles: { primary: ['neck'], secondary: ['traps'] },
     name: '턱 당기기', part: '자세 교정 (거북목)', kind: 'reps', unit: '회', sets: 1, start: 10, step: 0, max: 10,
     rest: 0,
     steps: ['바르게 앉거나 서요.', '턱을 아래로 숙이지 말고, 뒤로 수평으로 당겨 이중턱을 만들어요.', '3초 버티고 풀기.'],
@@ -134,6 +143,7 @@ export const EXERCISES = {
     ],
   },
   catcow: {
+    muscles: { primary: ['lowerback', 'upperback'], secondary: ['abs'] }, stretch: true,
     name: '고양이-소 자세', part: '허리·등 풀기', kind: 'reps', unit: '회', sets: 1, start: 10, step: 0, max: 10,
     rest: 0,
     steps: ['네발 자세: 손은 어깨 아래, 무릎은 엉덩이 아래.', '숨 내쉬며 등을 둥글게 말고 배꼽을 봐요(고양이).', '숨 들이쉬며 등을 내리고 시선은 앞(소).'],
