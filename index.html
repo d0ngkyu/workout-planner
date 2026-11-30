@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16181d">
+<title>운동 플래너</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<header class="top"><h1 id="title">오늘</h1><span id="streak" class="streak"></span></header>
+<main id="view"></main>
+<nav class="tabs" aria-label="메뉴">
+  <button data-tab="today" aria-current="page">🏠<span>오늘</span></button>
+  <button data-tab="guide">🧍<span>자세</span></button>
+  <button data-tab="history">📅<span>기록</span></button>
+  <button data-tab="settings">⚙️<span>설정</span></button>
+</nav>
+<div id="overlay" hidden></div>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
