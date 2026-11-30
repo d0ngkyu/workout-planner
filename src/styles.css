@@ -230,3 +230,27 @@ input[type=time]{font:inherit;padding:6px 8px;border-radius:10px;border:1px soli
 .ob-num:focus-within,.mf:focus-within{box-shadow:0 0 0 2px var(--blue)}
 .ob-num input:focus,.mf input:focus{outline:none}
 .ob-num input::-webkit-inner-spin-button{display:none}
+/* ===== 실력 수준 번개 ===== */
+.bolts{font-size:22px;letter-spacing:-4px}.bolts i{font-style:normal;filter:grayscale(1);opacity:.3}.bolts i.on{filter:none;opacity:1}
+/* ===== 오늘 운동 상세 ===== */
+#overlay:has(.routine){background:#fff}
+.routine{display:grid;gap:16px;padding-bottom:120px}
+.r-hero{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.r-day{color:var(--sub);font-weight:700}
+.r-title{font-size:34px;font-weight:900;letter-spacing:-.03em;line-height:1.15}
+.r-tag{display:inline-block;margin-top:10px;background:#eaf0ff;color:#3047d9;font-weight:800;padding:6px 16px;border-radius:99px}
+.r-body{width:150px;flex:none}.r-body .bodymap{max-height:150px}.r-body text{display:none}
+.r-info{display:grid;grid-template-columns:repeat(3,1fr);background:#f2f3f5;border-radius:22px;padding:16px 8px;text-align:center}
+.r-info div+div{border-left:1px solid #dfe1e5}
+.r-info small{display:block;color:var(--sub);font-weight:700}.r-info b{font-size:18px;font-weight:900}
+.r-count{font-size:22px;font-weight:900}
+.r-list{display:grid;gap:12px}
+.rcard{display:flex;gap:16px;align-items:center;text-align:left;border:0;background:#f2f3f5;border-radius:24px;padding:14px;min-height:112px}
+.rthumb{position:relative;flex:none;width:84px;height:84px;border-radius:18px;background:#fff;display:grid;place-items:center;overflow:hidden}
+.rthumb img{width:100%;height:100%;object-fit:contain;padding:6px;filter:invert(1)}
+.rthumb i{position:absolute;right:5px;bottom:5px;width:20px;height:20px;border-radius:50%;border:1.5px solid #9aa0a8;color:#9aa0a8;font-style:normal;font-size:12px;font-weight:800;display:grid;place-items:center}
+.noart{font-size:40px}
+.rinfo{display:grid;gap:2px}.rinfo b{font-size:19px;font-weight:900}.rinfo span{font-size:17px;font-weight:600}.rinfo small{color:var(--sub);font-weight:700}
+.r-bottom{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#fff 30%)}
+.ob-next.blue{background:#3a4be0}
+button.p-alarm{display:block;width:100%;border:0;font:inherit;font-weight:800;color:#fff}

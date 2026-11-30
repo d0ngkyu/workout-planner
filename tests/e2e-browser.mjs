@@ -17,6 +17,7 @@ await page.fill('[data-k=age]', '29'); await page.fill('[data-k=height]', '176')
 await page.click('[data-next]');
 await page.click('.ob-opt[data-v=diet]'); await page.click('.ob-opt[data-v=muscle]'); await shot('ob-goals'); await page.click('[data-next]');
 await page.click('.ob-opt[data-v=home]'); await page.click('[data-next]');
+await shot('ob-level'); await page.click('.ob-opt[data-v=beginner]'); await page.clock.runFor(400);
 await shot('ob-activity'); await page.click('.ob-opt[data-v=vlow]'); await page.clock.runFor(400);
 await page.fill('[data-k=goalWeight]', '75'); await shot('ob-goalw'); await page.click('[data-next]');
 check((await page.textContent('.big-blue')).includes('32주'), '추천 속도 32주'); await shot('ob-speed');
@@ -45,7 +46,7 @@ check((await page.textContent('.p-blue')).includes('650'), '식사 칼로리 반
 await page.click('[data-water="1"]'); await page.click('[data-water="1"]');
 check((await page.textContent('.p-sky')).includes('0.5'), '물 0.5L');
 // 운동
-await page.click('[data-start]');
+await page.click('[data-routine] >> nth=0'); await page.waitForSelector('.rcard'); await shot('routine'); await page.click('[data-go-start]');
 await page.clock.runFor(60000);
 for (let g = 0; g < 40; g++) {
   if (await page.isVisible('text=오늘 운동 완료!') && await page.isVisible('[data-close]')) break;
