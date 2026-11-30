@@ -24,6 +24,11 @@
 
         </activity>
 
+        <receiver android:name=".GrowWidgetProvider" android:exported="false" android:label="근육콩 키우기">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/grow_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

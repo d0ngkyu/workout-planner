@@ -44,3 +44,21 @@ test('기분과 오늘의 퀘스트', () => {
   const q = quests({ log: {}, water: { '2026-11-30': 8 } }, '2026-11-30', 'strength');
   assert.ok(q.find((x) => x.name.startsWith('물')).done); assert.equal(q[0].done, false);
 });
+
+import { weeklyReport, reportComment, mondayOf } from '../src/report.js';
+test('주간 리포트: 계획 대비 달성률·시간·체중 변화·한 줄 평', () => {
+  const S = {
+    profile: { sex: 'm', age: 29, height: 176, weight: 90, goalWeight: 75, activity: 'vlow', speed: 'rec', diet: 'normal' },
+    log: { '2026-11-30': { status: 'done', kind: 'strength', minutes: 40, warm: true, cool: true }, '2026-12-01': { status: 'skipped' }, '2026-12-02': { status: 'done', kind: 'strength', minutes: 35 } },
+    weights: { '2026-11-30': 90, '2026-12-05': 89.2 }, meals: { '2026-11-30': { lunch: { kcal: 600 } }, '2026-12-01': { dinner: { kcal: 800 } } }, morning: {}, water: {},
+  };
+  const mon = mondayOf(new Date(2026, 11, 3));
+  assert.equal(dateKeyOf(mon), '2026-11-30');
+  const r = weeklyReport(S, mon);
+  assert.equal(r.planned, 6); assert.equal(r.done, 2); assert.equal(r.skipped, 1); assert.equal(r.rate, 33);
+  assert.equal(r.minutes, 75); assert.equal(r.weightChange, -0.8); assert.equal(r.avgKcal, 700); assert.equal(r.stretches, 2);
+  assert.ok(r.burn > 0 && r.xp > 0);
+  assert.match(reportComment(r, { done: 1 }), /지난주보다 1번/);
+  assert.match(reportComment({ ...r, rate: 100 }), /전부/);
+});
+function dateKeyOf(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }

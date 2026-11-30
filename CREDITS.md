@@ -25,6 +25,19 @@
 | art/shoulder | cross-body-shoulder-stretch |
 | art/hipflexor | kneeling-hip-flexor-stretch |
 | art/calfstretch | wall-calf-stretch |
+| art/revlunge | reverse-lunge |
+| art/slbridge | single-leg-glute-bridge |
+| art/birddog | bird-dog |
+| art/sideplank | side-plank |
+| art/bulgarian | bulgarian-split-squat |
+| art/declinepush | decline-push-up |
+| art/supermanhold | superman-hold |
+| art/shouldertap | plank-shoulder-tap |
+| art/legpress | leg-press |
+| art/chestpress | machine-chest-press |
+| art/latpulldown | lat-pulldown |
+| art/machinerow | machine-row |
+| art/gobletsquat | goblet-squat |
 
 (이전의 단순 몸 그림은 WORKOUT-007에서 아래 근육 지도로 교체됨)
 

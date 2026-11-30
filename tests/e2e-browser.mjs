@@ -39,9 +39,11 @@ const st = await page.evaluate(() => JSON.parse(localStorage.getItem('wp:v1')));
 check(st.profile?.weight === 90 && st.profile.goalWeight === 75 && st.weights['2026-11-30'] === 90, '프로필·첫 체중 저장');
 check((await page.textContent('.p-blue')).includes('1535'), '하루 목표 칼로리 표시');
 // 식사 기록
-await page.click('[data-meal=lunch]'); await page.fill('[data-f=kcal]', '650'); await page.fill('[data-f=protein]', '35'); await shot('meal-sheet'); await page.click('[data-ok]');
+await page.click('[data-meal=lunch]'); await page.fill('[data-q]', '닭가슴'); await page.click('[data-add="닭가슴살"]'); await page.fill('[data-q]', '밥'); await page.click('[data-add="흰쌀밥"]'); await page.click('[data-inc="0"]'); await page.click('summary'); await page.fill('[data-f=kcal]', '75'); await shot('meal-sheet'); await page.click('[data-ok]');
+const ml = await page.evaluate(() => JSON.parse(localStorage.getItem('wp:v1')).meals['2026-11-30'].lunch);
+check(ml.kcal === 165 + 310 + 75 && ml.items.length === 2, '음식 검색 합계 ' + ml.kcal);
 await page.click('[data-meal=breakfast]'); await page.click('[data-fast]');
-check((await page.textContent('.p-blue')).includes('650'), '식사 칼로리 반영');
+check((await page.textContent('.p-blue')).includes('550'), '식사 칼로리 반영');
 // 물
 await page.click('[data-water="1"]'); await page.click('[data-water="1"]');
 check((await page.textContent('.p-sky')).includes('0.5'), '물 0.5L');
@@ -74,6 +76,11 @@ await page.click('[data-tab=grow]'); await page.waitForSelector('.grow-hero'); a
 check((await page.textContent('.grow-hero')).includes('Lv.'), '레벨 표시'); check(await page.isVisible('.badge.on'), '첫 배지');
 await page.click('[data-chara]'); await page.click('[data-tab=history]'); await page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-history.png`, fullPage: true });
 await page.click('[data-tab=settings]'); await shot('settings');
+check(await page.isVisible('[data-cloud-email]'), '자동 백업 로그인 칸');
+await page.click('[data-place=gym]'); await page.click('[data-tab=today]');
+check((await page.textContent('.p-navy')).includes('레그 프레스'), '헬스장 루틴으로 바뀜');
+await page.click('[data-tab=settings]'); await page.click('[data-place=home]');
+await page.click('[data-tab=history]'); check(await page.isVisible('.report'), '주간 리포트'); await shot('report');
 await page.reload(); await page.waitForSelector('.panel');
 check(!(await page.isVisible('.ob-title')), '재방문 시 첫 설정 안 뜸');
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
