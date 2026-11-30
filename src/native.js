@@ -85,3 +85,6 @@ export const runSources = {
   speak(text) { TextToSpeech.speak({ text, lang: 'ko-KR', rate: 1.0 }).catch(() => {}); },
   async keepAwake() { return null; },
 };
+
+// 상시 이동 기록 (TimelinePlugin.java)
+export const timeline = registerPlugin('Timeline');
