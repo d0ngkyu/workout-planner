@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, 'claude/workout-*', 'codex/workout-*']
   workflow_dispatch:
-permissions: { contents: read }
+permissions: { contents: write }
 concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   build:
@@ -26,3 +26,17 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 30
+      # 임시 서명(디버그 키) 설치 파일: main일 때만 만들어서 'test-build' 릴리스에 올림 → 폰에서 바로 받아 설치.
+      # 키는 빌드할 때마다 새로 만들어지는 디버그 키라 업데이트 때는 지우고 다시 설치해야 함. 정식 키 아님.
+      - if: github.ref == 'refs/heads/main'
+        run: bash gradlew assembleDebug --no-daemon
+        working-directory: android
+      - if: github.ref == 'refs/heads/main'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          VER=$(grep -oP 'versionName "\K[^"]+' android/app/build.gradle)
+          cp android/app/build/outputs/apk/debug/app-debug.apk "workout-planner-test-$VER.apk"
+          gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
+          gh release create test-build "workout-planner-test-$VER.apk" --prerelease --target "$GITHUB_SHA" \
+            --title "테스트 설치 파일 $VER (임시 서명)" \
+            --notes "폰에서 apk 파일을 눌러 받고 설치하세요. 임시 서명이라 새 버전은 기존 앱을 지우고 설치해야 해요(지우기 전에 설정 > 자동 백업 로그인). 커밋 $GITHUB_SHA"
