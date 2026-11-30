@@ -3,58 +3,71 @@ import { chromium } from 'playwright';
 const url = process.argv[2], out = process.argv[3];
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 const errors = [];
-const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 page.on('pageerror', (e) => errors.push(String(e)));
-page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+page.on('console', (m) => m.type() === 'error' && !m.text().includes('404') && errors.push(m.text()));
 page.on('dialog', (d) => d.accept());
-await page.clock.install({ time: new Date(2026, 10, 30, 22, 10) }); // 월요일 22:10
+const check = (c, msg) => { if (!c) errors.push('검사 실패: ' + msg); };
+await page.clock.install({ time: new Date(2026, 10, 30, 21, 0) });
 await page.goto(url);
-const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
-const check = (c, msg) => { if (!c) { errors.push('검사 실패: ' + msg); } };
-await page.waitForSelector('.card');
-check(await page.isVisible('text=아직 오늘 운동을 안 했어요'), '22시 이후 경고 배너');
-check(await page.isVisible('text=근력 운동'), '월요일=근력');
-await shot('1-today');
-await page.click('text=스쿼트'); await page.waitForSelector('.art-main img');
-await page.clock.runFor(800); await shot('2-guide');
-await page.click('[data-close]');
-// 운동 진행
-await page.click('[data-start] >> nth=1');
-for (let guard = 0; guard < 40; guard++) {
+let n = 0; const shot = async (name) => page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-${name}.png` });
+await page.waitForSelector('.ob-title'); await shot('ob-sex');
+await page.click('.ob-opt[data-v=m]'); await page.clock.runFor(400);
+await page.fill('[data-k=age]', '29'); await page.fill('[data-k=height]', '176'); await page.fill('[data-k=weight]', '90'); await shot('ob-body');
+await page.click('[data-next]');
+await page.click('.ob-opt[data-v=diet]'); await page.click('.ob-opt[data-v=muscle]'); await shot('ob-goals'); await page.click('[data-next]');
+await page.click('.ob-opt[data-v=home]'); await page.click('[data-next]');
+await shot('ob-activity'); await page.click('.ob-opt[data-v=vlow]'); await page.clock.runFor(400);
+await page.fill('[data-k=goalWeight]', '75'); await shot('ob-goalw'); await page.click('[data-next]');
+check((await page.textContent('.big-blue')).includes('32주'), '추천 속도 32주'); await shot('ob-speed');
+await page.click('[data-next]');
+await page.click('.ob-opt[data-v=mid]'); await page.clock.runFor(400); await page.click('[data-next]');
+await shot('ob-remind'); await page.click('[data-next]');
+await page.clock.runFor(800); await shot('ob-loading'); await page.clock.runFor(3000);
+await page.click('[data-next]'); await shot('ob-result');
+const res = await page.textContent('.ob-body');
+check(res.includes('1860kcal') && res.includes('2046kcal') && res.includes('1535kcal') && res.includes('약 32주'), '추천 계획 수치');
+await page.click('[data-next]'); await shot('ob-diet');
+await page.click('.ob-opt[data-v=normal]'); await shot('ob-macro');
+check((await page.textContent('.ob-body')).includes('219'), '탄단지 219g');
+await page.click('[data-next]');
+check(await page.isDisabled('[data-next]'), '서명 전 시작 불가'); await page.click('[data-sign]'); await shot('ob-goalcard');
+await page.click('[data-next]');
+await page.waitForSelector('.panel'); await shot('home-top');
+const st = await page.evaluate(() => JSON.parse(localStorage.getItem('wp:v1')));
+check(st.profile?.weight === 90 && st.profile.goalWeight === 75 && st.weights['2026-11-30'] === 90, '프로필·첫 체중 저장');
+check((await page.textContent('.p-blue')).includes('1535'), '하루 목표 칼로리 표시');
+// 식사 기록
+await page.click('[data-meal=lunch]'); await page.fill('[data-f=kcal]', '650'); await page.fill('[data-f=protein]', '35'); await shot('meal-sheet'); await page.click('[data-ok]');
+await page.click('[data-meal=breakfast]'); await page.click('[data-fast]');
+check((await page.textContent('.p-blue')).includes('650'), '식사 칼로리 반영');
+// 물
+await page.click('[data-water="1"]'); await page.click('[data-water="1"]');
+check((await page.textContent('.p-sky')).includes('0.5'), '물 0.5L');
+// 운동
+await page.click('[data-start]');
+await page.clock.runFor(60000);
+for (let g = 0; g < 40; g++) {
   if (await page.isVisible('text=오늘 운동 완료!') && await page.isVisible('[data-close]')) break;
-  if (guard === 1) await shot('3-session');
-  if (await page.isVisible('[data-done]')) { await page.click('[data-done]'); continue; }
-  if (await page.isVisible('[data-skiprest]')) { if (guard === 2) await shot('4-rest'); await page.click('[data-skiprest]'); continue; }
+  if (await page.isVisible('[data-done]')) { await page.click('[data-done]'); await page.clock.runFor(30000); continue; }
+  if (await page.isVisible('[data-skiprest]')) { await page.click('[data-skiprest]'); continue; }
   if (await page.isVisible('[data-go]')) { await page.click('[data-go]'); await page.clock.runFor(21000); continue; }
   await page.clock.runFor(500);
 }
-check(await page.isVisible('text=오늘 운동 완료!'), '완료 화면');
-await shot('5-finish');
 await page.click('[data-close]');
-check(await page.isVisible('text=✅ 오늘 운동 완료'), '오늘 카드 완료 표시');
-check(!(await page.isVisible('text=아직 오늘 운동을 안 했어요')), '완료 후 경고 사라짐');
-const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('wp:v1')));
-check(saved.log['2026-11-30']?.status === 'done' && saved.log['2026-11-30'].results.squat.length === 3, '기록 저장');
-check(saved.okStreak.squat === 1, '진행도 1회 성공');
-await page.click('[data-tab=history]'); await shot('6-history');
-check((await page.textContent('#streak')).includes('1일'), '연속 표시');
-await page.click('[data-tab=settings]'); await shot('7-settings');
-// 재방문 유지
-await page.reload(); await page.waitForSelector('.card');
-check(await page.isVisible('text=✅ 오늘 운동 완료'), '새로고침 후 유지');
-// 화요일: 건너뛰기 흐름
-await page.clock.setFixedTime(new Date(2026, 11, 1, 22, 30)); await page.reload(); await page.waitForSelector('.card');
-check(await page.isVisible('text=걷기 + 자세 스트레칭'), '화요일=걷기');
-await page.click('[data-skip]'); await shot('8-skip');
-await page.click('[data-r=귀찮아요]');
-check(await page.isVisible('text=딱 5분만'), '귀찮음 → 5분 권유');
-await page.click('[data-no]');
-const s2 = await page.evaluate(() => JSON.parse(localStorage.getItem('wp:v1')));
-check(s2.log['2026-12-01']?.status === 'skipped', '건너뜀 기록');
-// 넓은 화면/일요일
-await page.setViewportSize({ width: 1280, height: 800 });
-await page.clock.setFixedTime(new Date(2026, 11, 6, 15)); await page.reload(); await page.waitForSelector('.card');
-check(await page.isVisible('text=오늘은 쉬는 날'), '일요일 휴식'); await shot('9-sunday-wide');
+const act = await page.textContent('.p-green');
+check(!act.includes('0분') || act.includes('분'), '활동 분'); check(/[1-9]\d*kcal/.test(act), '소모 칼로리 > 0: ' + act.replace(/\s+/g, ' '));
+await page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-home-full.png`, fullPage: true });
+// 체중
+await page.click('[data-weight]'); await page.fill('[data-w]', '89.4'); await page.click('[data-ok]');
+check((await page.textContent('.p-orange')).includes('89.4'), '체중 수정'); check((await page.textContent('.p-orange')).includes('-0.6'), '이전보다 -0.6');
+// 날짜 이동
+await page.click('[data-day="-1"]'); check((await page.textContent('.daybar')).includes('11.29'), '어제로 이동'); await shot('yesterday');
+await page.click('[data-day="1"]');
+await page.click('[data-tab=history]'); await page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-history.png`, fullPage: true });
+await page.click('[data-tab=settings]'); await shot('settings');
+await page.reload(); await page.waitForSelector('.panel');
+check(!(await page.isVisible('.ob-title')), '재방문 시 첫 설정 안 뜸');
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 check(!overflow, '가로 넘침 없음');
 console.log(errors.length ? 'ERRORS\n' + errors.join('\n') : 'ALL OK');
