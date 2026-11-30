@@ -1,6 +1,7 @@
 import { EXERCISES, framesOf, videoLink } from './exercises.js';
 import { ROUTINES, MORNING, DAY_NAMES, dayKind, dateKey, defaultLevels, applyProgress, streakDays, skipsThisWeek, isOverdue } from './plan.js';
 import { mountFigure } from './figure.js';
+import { MUSCLES, bodyMapSvg, segmentHeat } from './bodymap.js';
 
 const KEY = 'wp:v1';
 const $ = (s, el = document) => el.querySelector(s);
@@ -160,10 +161,20 @@ function closeOverlay() {
 }
 
 // ---------- 자세 안내 ----------
+function fig(el, id) { return mountFigure(el, framesOf(id), { heat: segmentHeat(EXERCISES[id].muscles) }); }
+function muscleChips(id, short = false) {
+  const { primary, secondary } = EXERCISES[id].muscles;
+  const p = primary.map((m) => `<span class="chip hot">${MUSCLES[m]}</span>`).join('');
+  const s = short ? '' : secondary.map((m) => `<span class="chip warm">${MUSCLES[m]}</span>`).join('');
+  return `<div class="chips">${p}${s}</div>`;
+}
 function guideHtml(id) {
   const ex = EXERCISES[id];
   return `<div class="card"><div data-fig></div>
     <p class="sub" style="margin-top:8px">${ex.part}</p><h2 class="big">${ex.name}</h2>
+    <div class="muscle-box"><h3>${ex.stretch ? '🔥 늘어나는(풀리는) 곳' : '🔥 자극되는 곳'}</h3>
+      ${bodyMapSvg(ex.muscles)}${muscleChips(id)}
+      <p class="legend"><i class="lp"></i>${ex.stretch ? '주로 늘어남' : '주 자극'} <i class="ls"></i>함께 쓰임</p></div>
     <p><b>내 목표:</b> ${amount(id)}</p>
     <ol class="steps">${ex.steps.map((s) => `<li>${s}</li>`).join('')}</ol>
     <div class="warn"><b>이건 조심!</b><ul style="padding-left:18px;margin-top:4px">${ex.mistakes.map((m) => `<li>${m}</li>`).join('')}</ul></div>
@@ -172,12 +183,12 @@ function guideHtml(id) {
 }
 function openGuide(id) {
   showOverlay(`${guideHtml(id)}<button class="btn ghost" data-close>닫기</button>`);
-  stopFigure = mountFigure($('[data-fig]', overlay), framesOf(id));
+  stopFigure = fig($('[data-fig]', overlay), id);
   $('[data-close]', overlay).addEventListener('click', closeOverlay);
 }
 function renderGuide() {
   const groups = [['💪 근력 (월·수·금)', ROUTINES.strength.items], ['🧘 자세 교정·스트레칭', ['chest', 'chintuck', 'catcow']], ['🚶 걷기', ['walk20', 'walk45']]];
-  view.innerHTML = groups.map(([t, ids]) => `<div class="card"><h2>${t}</h2>${itemList(ids)}</div>`).join('') +
+  view.innerHTML = groups.map(([t, ids]) => `<div class="card"><h2>${t}</h2><ul class="list">${ids.map((id) => `<li><button data-ex="${id}">${EXERCISES[id].name}<br><span class="sub">${EXERCISES[id].muscles.primary.map((m) => MUSCLES[m]).join(' · ')}</span></button><span class="pill">${amount(id)}</span></li>`).join('')}</ul></div>`).join('') +
     '<p class="tip">그림은 옆에서 본 모습이에요. 처음엔 거울 앞에서 천천히 해보세요.</p>';
   bindExLinks(view);
 }
@@ -207,7 +218,7 @@ async function startSession(items, mode) {
       let val = goal;
       showOverlay(`${header()}<div class="card"><div data-fig></div>
         <h2 class="big" style="margin-top:8px">${ex.name} <span class="sub">${setLabel}</span></h2>
-        <p class="sub">목표 ${goal}${ex.unit} · 한 개씩 천천히</p>${cue}
+        <p class="sub">목표 ${goal}${ex.unit} · 한 개씩 천천히</p>${muscleChips(id, true)}${cue}
         <div class="counter"><button data-m aria-label="하나 빼기">−</button><output>${val}</output><button data-p aria-label="하나 더하기">+</button></div>
         <p class="tip" style="text-align:center">실제로 한 개수로 맞춘 뒤 눌러주세요</p>
         <button class="btn okb" data-done>세트 완료</button>
@@ -221,7 +232,7 @@ async function startSession(items, mode) {
       let left = secs, running = false;
       const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
       showOverlay(`${header()}<div class="card"><div data-fig></div>
-        <h2 class="big" style="margin-top:8px">${ex.name} <span class="sub">${setLabel}</span></h2>${cue}
+        <h2 class="big" style="margin-top:8px">${ex.name} <span class="sub">${setLabel}</span></h2>${muscleChips(id, true)}${cue}
         <div class="timer" data-t>${fmt(left)}</div>
         <button class="btn" data-go>시작</button>
         <button class="btn ghost" data-end>여기까지 할게요</button>
@@ -240,11 +251,11 @@ async function startSession(items, mode) {
         finishSet(ex.unit === '분' ? Math.floor(doneSecs / 60) : doneSecs);
       });
     }
-    stopFigure = mountFigure($('[data-fig]', overlay), framesOf(id));
+    stopFigure = fig($('[data-fig]', overlay), id);
     bindQuit();
     $('[data-how]', overlay).addEventListener('click', () => {
       showOverlay(`${guideHtml(id)}<button class="btn" data-back>돌아가기</button>`);
-      stopFigure = mountFigure($('[data-fig]', overlay), framesOf(id));
+      stopFigure = fig($('[data-fig]', overlay), id);
       $('[data-back]', overlay).addEventListener('click', showSet);
     });
   }
