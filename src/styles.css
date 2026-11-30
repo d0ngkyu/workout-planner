@@ -444,3 +444,19 @@ main>*{min-width:0}.seg button{min-width:0;padding:0 4px}.mf input{width:100%}
 .route{width:90px;height:64px;flex:none;background:#fff;border-radius:12px}
 .route polyline{fill:none;stroke:#ff5a1f;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.route .s{fill:#2fb36b}.route .e{fill:#ff4d4f}
 .leaflet-container{font:inherit}
+/* GPS 준비·트레드밀·기록 품질 (WORKOUT-011) */
+.hide{display:none!important}
+.run-where{margin:4px 0 12px}
+.gps-ready{display:flex;gap:12px;align-items:center;border-radius:18px;padding:14px;background:#fff1e8;margin-bottom:12px}
+.gps-ready .dot{width:14px;height:14px;border-radius:50%;background:#ff7a3d;flex:none;animation:gpsblink 1s infinite alternate}
+.gps-ready.mid{background:#fff8dc}.gps-ready.mid .dot{background:#f2b600}
+.gps-ready.ok{background:#e7f8ee}.gps-ready.ok .dot{background:#1fbf63;animation:none}
+.gps-ready b{display:block;font-size:16px}.gps-ready small{color:var(--sub);font-size:14px}
+@keyframes gpsblink{to{opacity:.35}}
+.tgl-row{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#f4f5f7;border-radius:18px;padding:12px 14px;margin-bottom:12px}
+.tgl-row b{display:block;font-size:16px}.tgl-row small{color:var(--sub);font-size:13px}
+.tgl-row input{width:24px;height:24px;flex:none}
+.rl-tread{display:grid;place-items:center;height:160px;border-radius:18px;background:#1d2333;color:#c9d4ff;font-weight:800;margin:10px 0}
+.rd-q{border-radius:14px;padding:10px 12px;margin:10px 0;font-size:14px;display:grid;gap:2px}
+.rd-q b{font-size:15px}.rd-q small{color:var(--sub)}
+.rd-q.q-good{background:#e7f8ee}.rd-q.q-mid{background:#fff8dc}.rd-q.q-low{background:#ffecec}

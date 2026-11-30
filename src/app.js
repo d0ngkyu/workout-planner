@@ -8,8 +8,8 @@ import { characterSvg } from './character.js';
 import { searchFoods, findFood, mealFromItems } from './foods.js';
 import { createCloud, errText } from './cloud.js';
 import { weeklyReport, reportComment, mondayOf } from './report.js';
-import { fmtPace, fmtTime, records, routeSvg, runXp } from './run.js';
-import { createTracker, webSources, readDraft, draftToRun, kmVoice } from './runtrack.js';
+import { fmtPace, fmtTime, records, routeSvg, runXp, paceOf, runKcal, defaultStride, calibrateStride } from './run.js';
+import { createTracker, webSources, readDraft, draftToRun, kmVoice, probeGps, GPS_READY } from './runtrack.js';
 import { targetKcal, macros, bmi, bmiLabel, burnKcal, dayTotals, mealKcal, latestWeight, MEALS, weeksToGoal, levelTargets, LEVELS } from './profile.js';
 import { startOnboarding, goalCardHtml, curveSvg } from './onboarding.js';
 
@@ -661,6 +661,7 @@ function loadLeaflet() {
   return leafletP;
 }
 async function makeMap(el, path = [], { live = false } = {}) {
+  if (!el) return null;
   try {
     const L = await loadLeaflet();
     const map = L.map(el, { zoomControl: false, attributionControl: true, dragging: !live || true });
@@ -673,47 +674,81 @@ async function makeMap(el, path = [], { live = false } = {}) {
   } catch { el.innerHTML = '<p class="map-off">지도를 불러오지 못했어요 (인터넷 연결 확인)</p>'; return null; }
 }
 
+function runOpts() { S.runOpts = { autoPause: true, ...(S.runOpts || {}) }; return S.runOpts; }
+function strideFor(type) { return S.stride?.[type] || defaultStride(type, S.profile?.height); }
+
 function openRunStart(defType) {
-  const kind = dayKind(now());
+  const kind = dayKind(now()), opts = runOpts();
+  const srcs = native?.runSources || webSources;
   showOverlay(`<div class="run-start">
     <div class="r-top"><button class="ob-back" data-close aria-label="뒤로">←</button></div>
     <h1 class="ob-title">GPS로 기록하기</h1><p class="ob-sub">지나온 길·거리·페이스·케이던스를 기록해요</p>
     <div class="ob-options"><button class="ob-opt ${defType !== 'walk' ? 'on' : ''}" data-type="run"><span class="ob-emoji">🏃</span><span><b>러닝</b><small>달리기 · 페이스·1km 구간·최고 기록</small></span></button>
       <button class="ob-opt ${defType === 'walk' ? 'on' : ''}" data-type="walk"><span class="ob-emoji">🚶</span><span><b>걷기</b><small>빠르게 걷기·산책·가벼운 등산</small></span></button></div>
-    <div class="run-tips"><p>📍 밖에서 GPS가 잡힐 때까지 10초쯤 기다렸다 출발하면 정확해요.</p>
+    <div class="seg run-where"><button class="on" data-where="out">🌳 밖에서 (GPS)</button><button data-where="tread">🏠 트레드밀 (실내)</button></div>
+    <div class="gps-ready" data-ready><span class="dot"></span><div><b data-rtitle>GPS 찾는 중…</b><small data-rsub>밖에서 하늘이 보이는 곳에 잠깐 서 있어 주세요</small></div></div>
+    <label class="tgl-row" data-aprow><span><b>자동 일시정지</b><small>신호등 등에서 멈추면 시간을 멈춰요</small></span><input type="checkbox" data-autopause ${opts.autoPause ? 'checked' : ''}></label>
+    <div class="run-tips" data-tips><p>📍 GPS가 '준비됨'이 되면 출발하세요. 처음 10~20초는 위치가 흔들려요.</p>
       ${native ? '<p>📱 화면을 꺼도 계속 기록돼요. 알림줄에 "기록 중"이 떠 있는 동안 기록 중이에요.</p>' : '<p class="warn"><b>웹 버전:</b> 화면이 꺼지면 기록이 멈춰요. 화면을 켜둔 채로 들고 다니거나, 설치 앱을 쓰세요.</p>'}
       <p>🔊 1km마다 거리와 페이스를 소리로 알려줘요.</p>
       ${['cardio', 'outdoor'].includes(kind) && S.log[todayKey()]?.status !== 'done' ? '<p>✅ 오늘은 걷기 날! 15분 이상 기록하면 오늘 운동 완료로 처리할 수 있어요.</p>' : ''}</div>
+    <div class="run-tips hide" data-ttips><p>👟 휴대폰을 주머니에 넣고 걸음 수 × 보폭으로 거리를 재요.</p>
+      <p>🎯 끝나고 기계에 나온 거리를 입력하면 내 보폭을 맞춰서 다음부터 더 정확해져요. <span data-stride></span></p></div>
     <div class="r-bottom"><button class="ob-next blue" data-go-run>시작</button></div></div>`);
-  let type = defType === 'walk' ? 'walk' : 'run';
-  overlay.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => { type = b.dataset.type; overlay.querySelectorAll('[data-type]').forEach((x) => x.classList.toggle('on', x === b)); }));
-  $('[data-close]', overlay).addEventListener('click', closeOverlay);
-  $('[data-go-run]', overlay).addEventListener('click', () => runCountdown(type));
+  let type = defType === 'walk' ? 'walk' : 'run', where = 'out', ready = false, stopProbe = null;
+  const q = (k) => $(`[data-${k}]`, overlay);
+  const go = q('go-run');
+  function paint(acc) {
+    const box = q('ready'); if (!box) return;
+    if (where === 'tread') { box.classList.add('hide'); go.textContent = '시작'; return; }
+    box.classList.remove('hide');
+    ready = acc != null && acc <= GPS_READY;
+    box.classList.toggle('ok', ready); box.classList.toggle('mid', acc != null && !ready && acc <= 50);
+    q('rtitle').textContent = acc == null ? 'GPS 찾는 중…' : ready ? `GPS 준비됨 (오차 약 ${Math.round(acc)}m)` : `GPS 잡는 중 (오차 약 ${Math.round(acc)}m)`;
+    q('rsub').textContent = ready ? '지금 출발하면 정확하게 기록돼요' : '건물·나무에서 조금 떨어지면 빨리 잡혀요';
+    go.textContent = ready ? '시작' : '그냥 시작 (정확도 낮음)';
+  }
+  const probe = () => { stopProbe?.(); stopProbe = probeGps(srcs, (p) => paint(p.acc), (m) => { if (q('rsub')) q('rsub').textContent = m; }); };
+  const showStride = () => { q('stride').textContent = `지금 보폭: ${Math.round(strideFor(type) * 100)}cm${S.stride?.[type] ? ' (보정됨)' : ' (키로 추정)'}`; };
+  overlay.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => { type = b.dataset.type; overlay.querySelectorAll('[data-type]').forEach((x) => x.classList.toggle('on', x === b)); showStride(); }));
+  overlay.querySelectorAll('[data-where]').forEach((b) => b.addEventListener('click', () => {
+    where = b.dataset.where; overlay.querySelectorAll('[data-where]').forEach((x) => x.classList.toggle('on', x === b));
+    const t = where === 'tread';
+    q('tips').classList.toggle('hide', t); q('ttips').classList.toggle('hide', !t); q('aprow').classList.toggle('hide', t);
+    if (t) { stopProbe?.(); stopProbe = null; } else probe();
+    paint(null); showStride();
+  }));
+  q('autopause').addEventListener('change', (e) => { opts.autoPause = e.target.checked; save(); });
+  const leave = () => { stopProbe?.(); stopProbe = null; };
+  q('close').addEventListener('click', () => { leave(); closeOverlay(); });
+  go.addEventListener('click', () => { leave(); runCountdown(type, { treadmill: where === 'tread', autoPause: opts.autoPause }); });
+  showStride(); paint(null); probe();
 }
 
-function runCountdown(type) {
+function runCountdown(type, o = {}) {
   let n = 3;
   showOverlay(`<div class="run-count"><b data-n>3</b><p>${type === 'walk' ? '걷기' : '러닝'} 시작!</p></div>`);
   const el = $('[data-n]', overlay);
-  ticker = setInterval(() => { n--; if (n > 0) { el.textContent = n; navigator.vibrate?.(60); } else { clearInterval(ticker); ticker = null; runLive(type); } }, 1000);
+  ticker = setInterval(() => { n--; if (n > 0) { el.textContent = n; navigator.vibrate?.(60); } else { clearInterval(ticker); ticker = null; runLive(type, o); } }, 1000);
 }
 
-async function runLive(type) {
+async function runLive(type, o = {}) {
   const before = computeGrowth(S, EXERCISES, now());
   const kg = latestWeight(S.weights, S.profile?.weight ?? null, todayKey());
   showOverlay(`<div class="run-live">
-    <div class="rl-top"><span class="gps" data-gps>📡 GPS 찾는 중…</span><span class="rl-type">${type === 'walk' ? '🚶 걷기' : '🏃 러닝'}</span></div>
-    <div class="rl-map" data-map></div>
+    <div class="rl-top"><span class="gps" data-gps>📡 GPS 찾는 중…</span><span class="rl-type">${o.treadmill ? '🏠 트레드밀 · ' : ''}${type === 'walk' ? '🚶 걷기' : '🏃 러닝'}</span></div>
+    ${o.treadmill ? '<div class="rl-tread">👟 걸음으로 거리를 재는 중</div>' : '<div class="rl-map" data-map></div>'}
     <div class="rl-dist"><b data-dist>0.00</b><small>km</small></div>
     <div class="rl-grid"><div><small>시간</small><b data-time>0:00</b></div><div><small>평균 페이스</small><b data-avg>--'--"</b></div>
       <div><small>현재 페이스</small><b data-pace>--'--"</b></div><div><small>케이던스</small><b data-cad>-</b></div></div>
     <p class="rl-msg" data-msg></p>
     <div class="rl-btns"><button class="rl-pause" data-pause>⏸ 일시정지</button><button class="rl-stop" data-stop>■ 종료</button></div></div>`);
-  const m = await makeMap($('[data-map]', overlay), [], { live: true });
+  const m = o.treadmill ? null : await makeMap($('[data-map]', overlay), [], { live: true });
   const q = (k) => $(`[data-${k}]`, overlay);
   let lastLen = 0;
   const tracker = createTracker({
-    type, kg, sources: native?.runSources || webSources,
+    type, kg, sources: native?.runSources || webSources, treadmill: !!o.treadmill, autoPause: o.autoPause !== false, stride: strideFor(type),
+    onPause: (ev) => { navigator.vibrate?.(80); tracker.speak(ev === 'autopause' ? '자동 일시정지' : '다시 기록할게요'); },
     onError: (msg) => { const e = q('msg'); if (e) e.textContent = msg; },
     onKm: (km, pace) => { navigator.vibrate?.([200, 100, 200]); tracker.speak(kmVoice(km, pace, type)); toast(`${km}km! 페이스 ${fmtPace(pace)}`); },
     onTick: (sn) => {
@@ -723,8 +758,8 @@ async function runLive(type) {
       q('avg').textContent = fmtPace(sn.avgPace);
       q('pace').textContent = fmtPace(sn.pace);
       q('cad').textContent = sn.steps && sn.sec > 30 ? Math.round(sn.steps / (sn.sec / 60)) : '-';
-      q('gps').textContent = sn.paused ? '⏸ 일시정지' : sn.gpsOk ? '📡 GPS 좋음' : '📡 GPS 찾는 중…';
-      q('gps').classList.toggle('ok', sn.gpsOk && !sn.paused);
+      q('gps').textContent = sn.manual ? '⏸ 일시정지' : sn.auto ? '⏸ 자동 일시정지 · 움직이면 다시 시작' : o.treadmill ? `👟 ${sn.steps}걸음` : sn.gpsOk ? `📡 GPS 좋음${sn.acc ? ` ±${Math.round(sn.acc)}m` : ''}` : '📡 GPS 찾는 중…';
+      q('gps').classList.toggle('ok', (o.treadmill || sn.gpsOk) && !sn.paused);
       if (sn.gpsOk && q('msg').textContent) q('msg').textContent = '';
       if (m && sn.points.length !== lastLen) {
         lastLen = sn.points.length;
@@ -736,15 +771,27 @@ async function runLive(type) {
   });
   await tracker.start();
   q('pause').addEventListener('click', () => {
-    const p = tracker.snapshot().paused;
+    const p = tracker.snapshot().manual;
     if (p) { tracker.resume(); q('pause').textContent = '⏸ 일시정지'; } else { tracker.pause(); q('pause').textContent = '▶ 다시 시작'; }
   });
   q('stop').addEventListener('click', async () => {
     if (!confirm('기록을 끝낼까요?')) return;
-    const run = await tracker.stop();
+    let run = await tracker.stop();
+    if (run.treadmill) run = treadmillFix(run);
     if (run.dist < 50 && !confirm('움직인 거리가 50m도 안 돼요. 그래도 저장할까요?')) { closeOverlay(); return; }
     finishRun(run, before);
   });
+}
+
+// 트레드밀: 기계에 나온 거리를 받으면 그 거리로 저장하고 내 보폭을 보정한다
+function treadmillFix(run) {
+  const ans = prompt(`트레드밀 화면에 나온 거리를 km로 입력해 주세요 (예: 2.35)\n모르면 비워 두세요. 걸음으로 잰 거리: ${(run.dist / 1000).toFixed(2)}km`, '');
+  const km = parseFloat(String(ans || '').replace(',', '.'));
+  if (!(km > 0.05 && km < 100)) return run;
+  const m = Math.round(km * 1000), st = calibrateStride(run.steps, m);
+  if (st) { S.stride = { ...(S.stride || {}), [run.type]: st }; toast(`보폭을 ${Math.round(st * 100)}cm로 맞췄어요`); }
+  const kg = latestWeight(S.weights, S.profile?.weight ?? null, todayKey());
+  return { ...run, dist: m, pace: paceOf(m, run.sec), kcal: runKcal(run.type, kg, m), splits: [], best1k: null, best5k: null, machine: true, stride: st || run.stride };
 }
 
 function finishRun(run, before) {
@@ -773,14 +820,18 @@ function finishRun(run, before) {
 function runDetailHtml(run) {
   const d = new Date(run.start);
   const maxS = Math.max(...run.splits, 1);
-  return `<div class="run-detail"><p class="sub">${d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })} ${d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} · ${run.type === 'walk' ? '🚶 걷기' : '🏃 러닝'}</p>
+  return `<div class="run-detail"><p class="sub">${d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })} ${d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} · ${run.treadmill ? '🏠 트레드밀 · ' : ''}${run.type === 'walk' ? '🚶 걷기' : '🏃 러닝'}</p>
     <h1 class="rd-dist">${(run.dist / 1000).toFixed(2)}<small> km</small></h1>
-    <div class="rd-map" data-map></div>
+    ${run.treadmill ? '' : '<div class="rd-map" data-map></div>'}
+    ${run.quality ? `<p class="rd-q q-${run.quality.label === '좋음' ? 'good' : run.quality.label === '보통' ? 'mid' : 'low'}">기록 품질 <b>${run.quality.label}</b><small>${run.quality.label === '좋음' ? 'GPS 신호가 좋았어요' : run.quality.label === '보통' ? '신호가 가끔 흔들렸어요. 거리 오차가 조금 있을 수 있어요' : '신호가 약했어요(건물·터널 등). 거리가 실제와 다를 수 있어요'}</small></p>` : ''}
+    ${run.treadmill ? `<p class="rd-q q-mid">${run.machine ? '트레드밀 화면 거리로 저장했어요' : '걸음 × 보폭으로 잰 거리예요'}${run.stride ? ` · 보폭 ${Math.round(run.stride * 100)}cm` : ''}</p>` : ''}
     <div class="rl-grid light"><div><small>시간</small><b>${fmtTime(run.sec)}</b></div><div><small>평균 페이스</small><b>${fmtPace(run.pace)}</b></div>
       <div><small>케이던스</small><b>${run.cadence ? `${run.cadence}<i>spm</i>` : '-'}</b></div><div><small>칼로리</small><b>${run.kcal ? `${run.kcal}<i>kcal</i>` : '-'}</b></div>
-      <div><small>걸음</small><b>${run.steps || '-'}</b></div><div><small>1km 최고</small><b>${run.best1k ? fmtPace(run.best1k) : '-'}</b></div></div>
+      <div><small>걸음</small><b>${run.steps || '-'}</b></div><div><small>1km 최고</small><b>${run.best1k ? fmtPace(run.best1k) : '-'}</b></div>
+      ${run.total && run.total - run.sec >= 10 ? `<div><small>전체 시간</small><b>${fmtTime(run.total)}</b></div><div><small>멈춘 시간</small><b>${fmtTime(run.total - run.sec)}</b></div>` : ''}
+      ${run.elev != null ? `<div><small>고도 상승</small><b>${run.elev}<i>m</i></b></div>` : ''}</div>
     ${run.splits.length ? `<h3 class="rd-h">1km 구간</h3><div class="splits">${run.splits.map((s, i) => `<div><span>${i + 1}km</span><i><b style="width:${Math.round((s / maxS) * 100)}%"></b></i><em>${fmtPace(s)}</em></div>`).join('')}</div>` : ''}
-    <p class="tip">케이던스는 1분당 걸음 수예요. 러닝은 보통 160~180이 효율적이에요.</p></div>`;
+    <p class="tip">케이던스는 1분당 걸음 수예요. 러닝은 보통 160~180이 효율적이에요.${run.total && run.total - run.sec >= 10 ? ' 시간·페이스는 멈춘 시간을 뺀 이동 시간 기준이에요.' : ''}</p></div>`;
 }
 
 function openRun(id) {
