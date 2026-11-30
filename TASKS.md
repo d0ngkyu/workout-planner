@@ -110,3 +110,11 @@
 - 위젯: 종류×단계×기분 PNG 72장(chara_{종류}_{단계}_{기분}), snapshot.species. 위젯 이름 '캐릭터 키우기'. 앱 0.5.0(code5).
 - 검증: npm test 47개, 브라우저 전체 시나리오(캐릭터 고르기·바꾸기·아이템 16종·자동 착용) 및 가짜 GPS 시나리오(시작 화면·기록 중 파란 점) 통과.
 - 배포: Android APK 성공, 릴리스 test-build에 workout-planner-test-0.5.0.apk(6.8MB) 확인. Pages 첫 시도는 GitHub 쪽 일시 오류(github-pages 파일 못 찾음)로 실패 → 기록 커밋으로 재배포.
+
+## WORKOUT-014 · 2026-11-30 · Claude (개발+배포)
+- 요청: 앱이 깔려 있는 동안 다닌 곳 자동 기록 → 나중에 타임랩스로 보기(구글 타임라인처럼). 사용자 결정: 알림 있는 정밀 기록(2번), 배터리 최소.
+- 참고: 구글 지도 타임라인은 시스템 권한(Play 서비스)이라 알림 없이 가능. 일반 앱은 알림 없이 백그라운드 위치가 시간당 몇 번으로 제한됨 → 포그라운드 서비스(알림 '최소' 채널, 13+에서는 밀어 숨김 가능).
+- 네이티브(Java): TimelineService(포그라운드 서비스, location 타입) — 움직임: GPS 20초·25m·2분 배칭 / 멈춤: GPS 끄고 와이파이·기지국 10분(배칭 15분). Activity Transition(멈춤/걷기/뛰기/자전거/차)으로 전환 + 위치 기반 보조 판단(5분 60m 안이면 멈춤, 150m 벗어나면 이동). TimelineStore: 앱 내부 timeline/날짜.csv(폰 밖으로 안 보냄). TimelineReceiver: 재부팅·앱 업데이트 후 자동 재시작, 움직임 전달. TimelinePlugin: enable(위치→신체 활동→알림 권한)/askBackground('항상 허용')/askBattery(최적화 제외)/disable/days/day/clear. play-services-location 직접 의존, 권한 BACKGROUND_LOCATION·FOREGROUND_SERVICE_LOCATION·REQUEST_IGNORE_BATTERY_OPTIMIZATIONS.
+- 해석(src/timeline.js): 머문 곳(반경 120m·10분↑, 가장자리 정리), 이동 구간(30분↑ 끊김에서 분리, 흔들림 제외 거리, 빠른 구간 속도로 걷기/자전거·달리기/차 추정), 재생 위치 보간, 머문 시간은 빠르게 넘기는 재생 시간축, 장소 이름(S.places, 200m).
+- 화면: 기록 탭 '📍 이동 기록' 카드 → 타임랩스(하루/일주일/한 달, 날짜 이동, 지도 재생·멈춤·속도 3단계·슬라이더, 현재 시각·머무는 중/이동 수단, 요약, 머문 곳·이동 목록 누르면 그 시점으로, 장소 이름 붙이기). 설정에 켜기/끄기 + 항상 허용·배터리 제한 없음·움직임 감지 점검 + 모두 지우기. 웹은 '설치 앱에서만' 안내.
+- 검증: npm test 53개(하루 시나리오 머문 곳 3·이동 2·거리, 흔들림, 밤사이 끊김, 재생 시간축), 가짜 기록 브라우저 시나리오(tests/timeline-browser.mjs) 및 기존 전체·러닝 시나리오 통과, Actions 네이티브 빌드 성공. 실제 백그라운드 기록·배터리 소모는 실기기 확인 필요. 영상 파일 저장은 다음 단계. 앱 0.6.0(code6).

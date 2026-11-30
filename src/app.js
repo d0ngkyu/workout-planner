@@ -5,6 +5,7 @@ import { MUSCLES, bodyMapSvg, artHighlight, short } from './bodymap.js';
 import { GUIDE } from './guide-content.js';
 import { computeGrowth, mood, quests, dayXp, STAGES, BADGES, ITEMS, XP, toggleEquip, itemSource } from './grow.js';
 import { characterSvg, SPECIES, SLOTS, ITEM_SLOT } from './character.js';
+import { parseCsv, analyze, positionAt, playClock, placeName, dayList } from './timeline.js';
 import { searchFoods, findFood, mealFromItems } from './foods.js';
 import { createCloud, errText } from './cloud.js';
 import { weeklyReport, reportComment, mondayOf } from './report.js';
@@ -899,6 +900,148 @@ function runsSectionHtml() {
     : '<p class="sub">아직 기록이 없어요. 밖에서 걷거나 달릴 때 GPS로 기록해 보세요.</p>'}</section>`;
 }
 
+// ---------- 이동 기록 (상시 위치 기록 + 타임랩스) ----------
+const tlSrc = () => window.__TLDEMO || native?.timeline || null;
+const hhmm = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+const durTxt = (ms) => { const m = Math.round(ms / 60e3); return m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`; };
+
+async function trackStatus() { const src = tlSrc(); if (!src) return null; try { return await src.status(); } catch { return null; } }
+
+// 기록 탭 카드
+function trackCardHtml(st) {
+  const on = st?.enabled;
+  return `<section class="card track"><div class="row"><h2>📍 이동 기록</h2>${st ? `<span class="pill ${on ? 'ok' : ''}">${on ? '기록 중' : '꺼짐'}</span>` : ''}</div>
+    <p class="sub">${!st ? '내가 다닌 곳을 자동으로 기록해 타임랩스로 보여줘요. <b>설치 앱(APK)</b>에서만 기록돼요.' : on ? '앱을 꺼도 다닌 곳이 자동으로 기록돼요. 지난 날짜를 골라 타임랩스로 볼 수 있어요.' : '켜 두면 앱을 꺼도 다닌 곳이 자동으로 기록돼요. 설정에서 켤 수 있어요.'}</p>
+    <div class="row gap">${st ? '<button class="btn" data-tl-open>▶ 타임랩스 보기</button>' : ''}${st && !on ? '<button class="btn ghost" data-tl-setup>켜기</button>' : ''}</div></section>`;
+}
+
+// 설정 카드: 켜기/끄기 + 끊기지 않게 하는 항목 점검
+function trackSettingsHtml(st) {
+  if (!st) return `<div class="card"><h2>📍 이동 기록</h2><p class="sub">다닌 곳 자동 기록·타임랩스는 <b>설치 앱(APK)</b>에서 쓸 수 있어요.</p></div>`;
+  const chk = (ok, label, btn, hint) => `<li class="${ok ? 'ok' : ''}"><span>${ok ? '✅' : '⚠️'}</span><div><b>${label}</b>${ok ? '' : `<small>${hint}</small>`}</div>${ok ? '' : btn}</li>`;
+  return `<div class="card tl-set"><h2>📍 이동 기록</h2>
+    <label class="tgl-row"><span><b>다닌 곳 자동 기록</b><small>앱을 꺼도 기록돼요. 알림줄에 작은 '이동 기록' 알림이 떠 있어요(옆으로 밀어 숨겨도 기록은 계속돼요).</small></span><input type="checkbox" data-tl-toggle ${st.enabled ? 'checked' : ''}></label>
+    ${st.enabled ? `<ul class="tl-chk">
+      ${chk(st.background, "위치 '항상 허용'", '<button class="pill-btn" data-tl-bg>설정</button>', "위치 권한에서 '항상 허용'을 골라야 앱을 껐을 때도 기록돼요")}
+      ${chk(st.battery, '배터리 제한 없음', '<button class="pill-btn" data-tl-batt>설정</button>', '폰이 배터리를 아끼려고 기록을 멈추지 않게 해요 (삼성: 배터리 → 제한 없음)')}
+      ${chk(st.activity, '움직임 감지', '<button class="pill-btn" data-tl-app>설정</button>', "'신체 활동' 권한을 허용하면 멈춰 있을 때 GPS를 꺼서 배터리를 아껴요")}
+    </ul>` : ''}
+    <p class="tip">🔋 멈춰 있을 땐 GPS를 끄고, 움직일 때만 기록해요. 기록은 이 폰 안에만 저장돼요.</p>
+    <button class="btn ghost danger" data-tl-clear>이동 기록 모두 지우기</button></div>`;
+}
+
+function bindTrack(root, rerender) {
+  const src = tlSrc(); if (!src) return;
+  $('[data-tl-open]', root)?.addEventListener('click', () => openTimelapse());
+  $('[data-tl-setup]', root)?.addEventListener('click', () => { tab = 'settings'; render(); });
+  $('[data-tl-toggle]', root)?.addEventListener('change', async (e) => {
+    try {
+      if (e.target.checked) { const st = await src.enable(); if (!st.background) { toast("다음 화면에서 위치를 '항상 허용'으로 골라 주세요"); await src.askBackground(); } }
+      else await src.disable();
+    } catch (err) { toast(err?.message || '켜지 못했어요. 위치 권한을 확인해 주세요'); }
+    rerender();
+  });
+  $('[data-tl-bg]', root)?.addEventListener('click', async () => { await src.askBackground(); rerender(); });
+  $('[data-tl-batt]', root)?.addEventListener('click', async () => { await src.askBattery(); setTimeout(rerender, 1500); });
+  $('[data-tl-app]', root)?.addEventListener('click', () => src.openAppSettings());
+  $('[data-tl-clear]', root)?.addEventListener('click', async () => { if (confirm('이 폰에 저장된 이동 기록을 모두 지울까요? 되돌릴 수 없어요.')) { await src.clear({}); toast('이동 기록을 지웠어요'); } });
+}
+
+async function loadTrack(from, to) {
+  const src = tlSrc(), pts = [];
+  for (const d of dayList(from, to)) { try { pts.push(...parseCsv((await src.day({ date: d })).csv)); } catch { /* 없는 날 */ } }
+  return analyze(pts.sort((a, b) => a.t - b.t));
+}
+
+async function openTimelapse() {
+  let range = 'day', base = new Date(now()); base.setHours(0, 0, 0, 0);
+  let durSec = 30, playing = false, f = 0, raf = 0, A = null, clock = null, mp = null, prog = null, dot = null;
+  showOverlay(`<div class="tl">
+    <div class="r-top"><button class="ob-back" data-close aria-label="닫기">←</button><h2 class="tl-title">이동 타임랩스</h2></div>
+    <div class="seg" data-range><button data-r="day" class="on">하루</button><button data-r="week">일주일</button><button data-r="month">한 달</button></div>
+    <div class="tl-date"><button data-prev aria-label="이전">◀</button><b data-label></b><button data-next aria-label="다음">▶</button></div>
+    <div class="tl-map" data-map></div>
+    <div class="tl-now"><b data-clock>--:--</b><span data-doing></span></div>
+    <input type="range" min="0" max="1000" value="0" class="tl-slider" data-slider>
+    <div class="tl-ctl"><button class="tl-play" data-play>▶ 재생</button>
+      <div class="seg small" data-speed><button data-s="60">천천히</button><button data-s="30" class="on">보통</button><button data-s="12">빠르게</button></div></div>
+    <div class="tl-sum" data-sum></div>
+    <div class="tl-list" data-list></div></div>`);
+  const q = (k) => $(`[data-${k}]`, overlay);
+  const span = () => {
+    const from = new Date(base), to = new Date(base);
+    if (range === 'week') from.setDate(from.getDate() - 6);
+    if (range === 'month') { from.setDate(1); to.setMonth(to.getMonth() + 1, 0); }
+    return [from, to];
+  };
+  const label = () => { const [a, b] = span(), o = { month: 'long', day: 'numeric' };
+    return range === 'day' ? a.toLocaleDateString('ko-KR', { ...o, weekday: 'short' }) : range === 'month' ? `${a.getFullYear()}년 ${a.getMonth() + 1}월` : `${a.toLocaleDateString('ko-KR', o)} ~ ${b.toLocaleDateString('ko-KR', o)}`; };
+  const stop = () => { playing = false; cancelAnimationFrame(raf); const b = q('play'); if (b) b.textContent = '▶ 재생'; };
+  function draw() {
+    if (!A || !A.points.length || !mp) return;
+    const t = clock(f), pos = positionAt(A.points, t);
+    prog.setLatLngs([...A.points.slice(0, pos.idx + 1).map((p) => [p.lat, p.lng]), [pos.lat, pos.lng]]);
+    dot.setLatLng([pos.lat, pos.lng]);
+    q('clock').textContent = `${range === 'day' ? '' : new Date(t).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) + ' '}${hhmm(t)}`;
+    const stay = A.stays.find((x) => t >= x.from && t <= x.to), mv = A.moves.find((x) => t >= x.from && t <= x.to);
+    q('doing').textContent = stay ? `🏠 ${placeName(S.places, stay) || '머무는 중'}` : mv ? `${mv.mode.emoji} ${mv.mode.name}` : '';
+    q('slider').value = Math.round(f * 1000);
+  }
+  function tick(prev) {
+    raf = requestAnimationFrame((ts) => {
+      if (!playing) return;
+      const dt = prev ? (ts - prev) / 1000 : 0;
+      f = Math.min(1, f + dt / durSec); draw();
+      if (f >= 1) { stop(); return; }
+      tick(ts);
+    });
+  }
+  async function load() {
+    stop(); f = 0;
+    q('label').textContent = label();
+    const [from, to] = span();
+    q('next').disabled = to >= new Date(now()).setHours(0, 0, 0, 0);
+    A = await loadTrack(from, to); clock = playClock(A);
+    const el = q('map'); el.innerHTML = ''; el.className = 'tl-map'; el.removeAttribute('tabindex');
+    if (mp?.map) { mp.map.remove(); }
+    mp = null;
+    if (!A.points.length) {
+      el.innerHTML = '<p class="map-off">이 기간에는 기록이 없어요</p>';
+      q('sum').innerHTML = ''; q('list').innerHTML = ''; q('clock').textContent = '--:--'; q('doing').textContent = '';
+      return;
+    }
+    mp = await makeMap(el, A.points.map((p) => [p.lat, p.lng]));
+    if (mp) {
+      mp.line.setStyle({ color: '#9aa3b2', weight: 4, opacity: 0.45 });
+      prog = mp.L.polyline([], { color: '#ff5a1f', weight: 5 }).addTo(mp.map);
+      for (const st of A.stays) mp.L.circleMarker([st.lat, st.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#3a6df0', fillOpacity: 0.9 }).addTo(mp.map);
+      dot = mp.L.circleMarker([A.points[0].lat, A.points[0].lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#ff5a1f', fillOpacity: 1 }).addTo(mp.map);
+    }
+    q('sum').innerHTML = `<div><small>이동 거리</small><b>${(A.dist / 1000).toFixed(1)}<i>km</i></b></div><div><small>이동 시간</small><b>${durTxt(A.moveSec * 1000)}</b></div><div><small>머문 곳</small><b>${A.stays.length}<i>곳</i></b></div>`;
+    const items = [...A.stays.map((x) => ({ ...x, kind: 'stay' })), ...A.moves.map((x) => ({ ...x, kind: 'move' }))].sort((a, b) => a.from - b.from);
+    q('list').innerHTML = items.map((x, n) => x.kind === 'stay'
+      ? `<button class="tl-item stay" data-seek="${x.from}"><span>🏠</span><div><b>${placeName(S.places, x) || '머문 곳'}</b><small>${hhmm(x.from)}~${hhmm(x.to)} · ${durTxt(x.to - x.from)}</small></div><i data-name="${n}" role="button">이름</i></button>`
+      : `<button class="tl-item" data-seek="${x.from}"><span>${x.mode.emoji}</span><div><b>${x.mode.name} ${(x.dist / 1000).toFixed(1)}km</b><small>${hhmm(x.from)}~${hhmm(x.to)} · ${durTxt(x.sec * 1000)}</small></div></button>`).join('');
+    overlay.querySelectorAll('[data-seek]').forEach((b) => b.addEventListener('click', (e) => {
+      const nm = e.target.closest('[data-name]');
+      if (nm) { const x = items[+nm.dataset.name], v = prompt('이 장소 이름 (예: 집, 회사, 헬스장)', placeName(S.places, x) || ''); if (v && v.trim()) { S.places = [...(S.places || []).filter((p) => !(Math.abs(p.lat - x.lat) < 0.0015 && Math.abs(p.lng - x.lng) < 0.0015)), { lat: x.lat, lng: x.lng, name: v.trim().slice(0, 12) }]; save(); load(); } return; }
+      stop(); const t = +b.dataset.seek; let lo = 0, hi = 1;
+      for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (clock(m) < t) lo = m; else hi = m; }
+      f = hi; draw();
+    }));
+    draw();
+  }
+  q('close').addEventListener('click', () => { stop(); closeOverlay(); });
+  overlay.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => { range = b.dataset.r; overlay.querySelectorAll('[data-r]').forEach((x) => x.classList.toggle('on', x === b)); load(); }));
+  const shift = (k) => { if (range === 'day') base.setDate(base.getDate() + k); else if (range === 'week') base.setDate(base.getDate() + 7 * k); else base.setMonth(base.getMonth() + k, 1); load(); };
+  q('prev').addEventListener('click', () => shift(-1));
+  q('next').addEventListener('click', () => shift(1));
+  overlay.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => { durSec = +b.dataset.s; overlay.querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x === b)); }));
+  q('play').addEventListener('click', () => { if (!A?.points.length) return; if (playing) return stop(); if (f >= 1) f = 0; playing = true; q('play').textContent = '⏸ 멈춤'; tick(0); });
+  q('slider').addEventListener('input', (e) => { stop(); f = +e.target.value / 1000; draw(); });
+  await load();
+}
+
 // ---------- 기록 ----------
 let reportWeek = 0;
 function renderHistory() {
@@ -953,7 +1096,7 @@ function renderHistory() {
       <div><small>얻은 경험치</small><b>+${rep.xp} XP</b>${diff(rep.xp, prev.xp)}</div>
     </div>
     <p class="tip">${rep.runs ? `🏃 GPS 기록 ${rep.runs}번 · ${rep.runKm}km · ` : ''}식사 기록 ${rep.mealDays}일 · 물 2L ${rep.waterDays}일 · 건너뜀 ${rep.skipped}번</p></section>`;
-  view.innerHTML = `${reportHtml}${runsSectionHtml()}${S.profile ? `<section class="panel p-white">${goalCardHtml(S.profile, true)}</section>` : ''}
+  view.innerHTML = `${reportHtml}${runsSectionHtml()}<div data-trackcard></div>${S.profile ? `<section class="panel p-white">${goalCardHtml(S.profile, true)}</section>` : ''}
     <div class="card"><h2>체중 변화</h2>${wchart}</div>
     <div class="card"><div class="row" style="text-align:center">
       <div><div class="big">${streakDays(S.log, d)}</div><p class="sub">연속 일수</p></div>
@@ -967,12 +1110,14 @@ function renderHistory() {
   $('[data-newrun]', view)?.addEventListener('click', () => openRunStart());
   view.querySelectorAll('[data-run]').forEach((b) => b.addEventListener('click', () => openRun(b.dataset.run)));
   view.querySelectorAll('[data-week]').forEach((b) => b.addEventListener('click', () => { reportWeek = Math.max(0, reportWeek + +b.dataset.week); renderHistory(); }));
+  trackStatus().then((st) => { const box = $('[data-trackcard]', view); if (!box || tab !== 'history') return; box.innerHTML = trackCardHtml(st); bindTrack(box, renderHistory); });
 }
 
 // ---------- 설정 ----------
 async function renderSettings() {
   const st = S.settings;
   const perm = native ? await native.notifyStatus() : 'Notification' in window ? Notification.permission : 'unsupported';
+  const tlst = await trackStatus();
   if (tab !== 'settings') return;
   view.innerHTML = `<div class="card"><h2>⏰ 알림</h2>
       <label class="field">운동 알림 (월~토)<input type="time" data-k="remindAt" value="${st.remindAt}"></label>
@@ -989,6 +1134,7 @@ async function renderSettings() {
       <p class="tip">켜두면 부상이 줄고 경험치도 +30 더 받아요.</p></div>
     <div class="card"><h2>🎯 내 정보·목표</h2><p class="sub">${S.profile ? `목표 ${S.profile.goalWeight}kg · 하루 ${targetKcal(S.profile)}kcal${weeksToGoal(S.profile) ? ` · 약 ${weeksToGoal(S.profile)}주` : ''}` : '아직 설정하지 않았어요.'}</p>
       <button class="btn" data-reprofile>${S.profile ? '다시 설정하기' : '맞춤 계획 만들기'}</button></div>
+    <div data-tlset>${trackSettingsHtml(tlst)}</div>
     <div class="card cloud"><h2>☁️ 자동 백업</h2>${cloudCard()}</div>
     <div class="card"><h2>💾 기록 백업 파일</h2><p class="sub">파일로 직접 저장하거나 불러올 수 있어요.</p>
       <div class="row"><button class="btn ghost" data-export>백업 파일 저장</button><button class="btn ghost" data-import>백업 불러오기</button></div>
@@ -1015,6 +1161,7 @@ async function renderSettings() {
   });
   $('[data-reprofile]', view).addEventListener('click', openOnboarding);
   bindCloud(view);
+  bindTrack(view, renderSettings);
   view.querySelectorAll('[data-place]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.place !== (S.program.place || 'home')) setPhase(S.program.phase || 1, b.dataset.place); }));
   view.querySelectorAll('[data-phase]').forEach((b) => b.addEventListener('click', () => { const n = +b.dataset.phase; if (n !== (S.program.phase || 1) && confirm(`${PHASE_NAMES[n - 1]}(으)로 바꿀까요?`)) setPhase(n); }));
   $('[data-warmcool]', view).addEventListener('change', (e) => { S.settings.warmcool = e.target.checked; save(); toast(e.target.checked ? '준비·마무리 운동을 넣을게요' : '본 운동만 할게요'); });
