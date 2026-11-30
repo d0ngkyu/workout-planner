@@ -62,3 +62,11 @@ test('주간 리포트: 계획 대비 달성률·시간·체중 변화·한 줄 
   assert.match(reportComment({ ...r, rate: 100 }), /전부/);
 });
 function dateKeyOf(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+
+test('러닝 기록도 경험치·체력·배지에 반영', () => {
+  const S = { log: {}, levels: {}, runs: [{ id: '1', type: 'run', start: new Date(2026, 10, 30, 7).getTime(), dist: 5200, sec: 1800 }] };
+  const g = computeGrowth(S, EXERCISES, new Date(2026, 10, 30, 9));
+  assert.equal(g.xp, 30 + 5 * 15);
+  assert.ok(g.badges.includes('run1') && g.badges.includes('run5k'));
+  assert.ok(g.stats.stamina > 0);
+});

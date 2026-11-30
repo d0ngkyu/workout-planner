@@ -8,6 +8,8 @@ import { characterSvg } from './character.js';
 import { searchFoods, findFood, mealFromItems } from './foods.js';
 import { createCloud, errText } from './cloud.js';
 import { weeklyReport, reportComment, mondayOf } from './report.js';
+import { fmtPace, fmtTime, records, routeSvg, runXp } from './run.js';
+import { createTracker, webSources, readDraft, draftToRun, kmVoice } from './runtrack.js';
 import { targetKcal, macros, bmi, bmiLabel, burnKcal, dayTotals, mealKcal, latestWeight, MEALS, weeksToGoal, levelTargets, LEVELS } from './profile.js';
 import { startOnboarding, goalCardHtml, curveSvg } from './onboarding.js';
 
@@ -138,11 +140,14 @@ function renderToday() {
 
   // 2) 나의 활동
   const kg = curWeight();
-  const mins = (entry?.status === 'done' ? entry.minutes || 0 : 0) + (S.morningMin?.[key] || 0);
-  const burn = (entry?.status === 'done' ? burnKcal(entry.mini ? 'mini' : entry.kind, kg, entry.minutes || 0) : 0) + burnKcal('morning', kg, S.morningMin?.[key] || 0);
+  const dayRuns = (S.runs || []).filter((r) => dateKey(new Date(r.start)) === key);
+  const runMin = dayRuns.reduce((a, r) => a + Math.round(r.sec / 60), 0), runKm = dayRuns.reduce((a, r) => a + r.dist, 0) / 1000;
+  const mins = (entry?.status === 'done' && !entry.fromRun ? entry.minutes || 0 : 0) + (S.morningMin?.[key] || 0) + runMin;
+  const burn = (entry?.status === 'done' && !entry.fromRun ? burnKcal(entry.mini ? 'mini' : entry.kind, kg, entry.minutes || 0) : 0) + burnKcal('morning', kg, S.morningMin?.[key] || 0) + dayRuns.reduce((a, r) => a + (r.kcal || 0), 0);
   parts.push(`<section class="panel p-green"><div class="p-head"><h2 class="p-title">나의 활동</h2></div>
     <p class="p-q">오늘 내 운동 시간은?</p><p class="p-num">${mins}<small>분</small></p>
     <p class="p-line">🔥 소모량 <b>${kg ? `${burn}kcal` : '체중 입력 필요'}</b></p>
+    <div class="p-row"><span>🏃 GPS 러닝·걷기${runKm ? ` · ${runKm.toFixed(2)}km` : ''}</span>${isToday ? `<button class="pbtn mini light" data-newrun>${['cardio', 'outdoor'].includes(k) ? '걷기 기록' : '기록하기'}</button>` : '<b>-</b>'}</div>
     <div class="p-row"><span>☀️ 아침 자세 스트레칭</span>${S.morning[key] ? '<b>완료 ✅</b>' : isToday ? '<button class="pbtn mini light" data-morning>3분 시작</button>' : '<b>-</b>'}</div></section>`);
 
   // 3) 나의 하루 (식단)
@@ -194,6 +199,7 @@ function renderToday() {
   $('[data-onboard]', view)?.addEventListener('click', openOnboarding);
   view.querySelectorAll('[data-routine]').forEach((x) => x.addEventListener('click', () => openRoutine(d)));
   $('[data-recovery]', view)?.addEventListener('click', () => startSession(RECOVERY, 'recovery'));
+  $('[data-newrun]', view)?.addEventListener('click', () => openRunStart(['cardio', 'outdoor'].includes(k) ? 'walk' : 'run'));
   $('[data-report]', view)?.addEventListener('click', () => { reportWeek = d.getDay() === 1 ? 1 : 0; tab = 'history'; render(); });
   $('[data-nextphase]', view)?.addEventListener('click', () => setPhase((S.program.phase || 1) + 1));
   $('[data-weight]', view).addEventListener('click', () => editWeight(key));
@@ -643,6 +649,159 @@ function renderGrow() {
   }));
 }
 
+// ---------- 러닝·걷기 GPS 기록 ----------
+let leafletP = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (leafletP) return leafletP;
+  leafletP = new Promise((ok, no) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'vendor/leaflet/leaflet.css'; document.head.append(css);
+    const js = document.createElement('script'); js.src = 'vendor/leaflet/leaflet.js'; js.onload = () => ok(window.L); js.onerror = no; document.head.append(js);
+  });
+  return leafletP;
+}
+async function makeMap(el, path = [], { live = false } = {}) {
+  try {
+    const L = await loadLeaflet();
+    const map = L.map(el, { zoomControl: false, attributionControl: true, dragging: !live || true });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+    const line = L.polyline(path, { color: '#ff5a1f', weight: 5, opacity: 0.9 }).addTo(map);
+    if (path.length >= 2) { map.fitBounds(line.getBounds(), { padding: [24, 24] }); L.circleMarker(path[0], { radius: 6, color: '#fff', fillColor: '#2fb36b', fillOpacity: 1, weight: 2 }).addTo(map); L.circleMarker(path.at(-1), { radius: 6, color: '#fff', fillColor: '#ff4d4f', fillOpacity: 1, weight: 2 }).addTo(map); }
+    else map.setView(path[0] || [37.5665, 126.978], path[0] ? 16 : 11);
+    setTimeout(() => map.invalidateSize(), 50);
+    return { map, line, L };
+  } catch { el.innerHTML = '<p class="map-off">지도를 불러오지 못했어요 (인터넷 연결 확인)</p>'; return null; }
+}
+
+function openRunStart(defType) {
+  const kind = dayKind(now());
+  showOverlay(`<div class="run-start">
+    <div class="r-top"><button class="ob-back" data-close aria-label="뒤로">←</button></div>
+    <h1 class="ob-title">GPS로 기록하기</h1><p class="ob-sub">지나온 길·거리·페이스·케이던스를 기록해요</p>
+    <div class="ob-options"><button class="ob-opt ${defType !== 'walk' ? 'on' : ''}" data-type="run"><span class="ob-emoji">🏃</span><span><b>러닝</b><small>달리기 · 페이스·1km 구간·최고 기록</small></span></button>
+      <button class="ob-opt ${defType === 'walk' ? 'on' : ''}" data-type="walk"><span class="ob-emoji">🚶</span><span><b>걷기</b><small>빠르게 걷기·산책·가벼운 등산</small></span></button></div>
+    <div class="run-tips"><p>📍 밖에서 GPS가 잡힐 때까지 10초쯤 기다렸다 출발하면 정확해요.</p>
+      ${native ? '<p>📱 화면을 꺼도 계속 기록돼요. 알림줄에 "기록 중"이 떠 있는 동안 기록 중이에요.</p>' : '<p class="warn"><b>웹 버전:</b> 화면이 꺼지면 기록이 멈춰요. 화면을 켜둔 채로 들고 다니거나, 설치 앱을 쓰세요.</p>'}
+      <p>🔊 1km마다 거리와 페이스를 소리로 알려줘요.</p>
+      ${['cardio', 'outdoor'].includes(kind) && S.log[todayKey()]?.status !== 'done' ? '<p>✅ 오늘은 걷기 날! 15분 이상 기록하면 오늘 운동 완료로 처리할 수 있어요.</p>' : ''}</div>
+    <div class="r-bottom"><button class="ob-next blue" data-go-run>시작</button></div></div>`);
+  let type = defType === 'walk' ? 'walk' : 'run';
+  overlay.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => { type = b.dataset.type; overlay.querySelectorAll('[data-type]').forEach((x) => x.classList.toggle('on', x === b)); }));
+  $('[data-close]', overlay).addEventListener('click', closeOverlay);
+  $('[data-go-run]', overlay).addEventListener('click', () => runCountdown(type));
+}
+
+function runCountdown(type) {
+  let n = 3;
+  showOverlay(`<div class="run-count"><b data-n>3</b><p>${type === 'walk' ? '걷기' : '러닝'} 시작!</p></div>`);
+  const el = $('[data-n]', overlay);
+  ticker = setInterval(() => { n--; if (n > 0) { el.textContent = n; navigator.vibrate?.(60); } else { clearInterval(ticker); ticker = null; runLive(type); } }, 1000);
+}
+
+async function runLive(type) {
+  const before = computeGrowth(S, EXERCISES, now());
+  const kg = latestWeight(S.weights, S.profile?.weight ?? null, todayKey());
+  showOverlay(`<div class="run-live">
+    <div class="rl-top"><span class="gps" data-gps>📡 GPS 찾는 중…</span><span class="rl-type">${type === 'walk' ? '🚶 걷기' : '🏃 러닝'}</span></div>
+    <div class="rl-map" data-map></div>
+    <div class="rl-dist"><b data-dist>0.00</b><small>km</small></div>
+    <div class="rl-grid"><div><small>시간</small><b data-time>0:00</b></div><div><small>평균 페이스</small><b data-avg>--'--"</b></div>
+      <div><small>현재 페이스</small><b data-pace>--'--"</b></div><div><small>케이던스</small><b data-cad>-</b></div></div>
+    <p class="rl-msg" data-msg></p>
+    <div class="rl-btns"><button class="rl-pause" data-pause>⏸ 일시정지</button><button class="rl-stop" data-stop>■ 종료</button></div></div>`);
+  const m = await makeMap($('[data-map]', overlay), [], { live: true });
+  const q = (k) => $(`[data-${k}]`, overlay);
+  let lastLen = 0;
+  const tracker = createTracker({
+    type, kg, sources: native?.runSources || webSources,
+    onError: (msg) => { const e = q('msg'); if (e) e.textContent = msg; },
+    onKm: (km, pace) => { navigator.vibrate?.([200, 100, 200]); tracker.speak(kmVoice(km, pace, type)); toast(`${km}km! 페이스 ${fmtPace(pace)}`); },
+    onTick: (sn) => {
+      if (!q('dist')) return;
+      q('dist').textContent = (sn.dist / 1000).toFixed(2);
+      q('time').textContent = fmtTime(sn.sec);
+      q('avg').textContent = fmtPace(sn.avgPace);
+      q('pace').textContent = fmtPace(sn.pace);
+      q('cad').textContent = sn.steps && sn.sec > 30 ? Math.round(sn.steps / (sn.sec / 60)) : '-';
+      q('gps').textContent = sn.paused ? '⏸ 일시정지' : sn.gpsOk ? '📡 GPS 좋음' : '📡 GPS 찾는 중…';
+      q('gps').classList.toggle('ok', sn.gpsOk && !sn.paused);
+      if (sn.gpsOk && q('msg').textContent) q('msg').textContent = '';
+      if (m && sn.points.length !== lastLen) {
+        lastLen = sn.points.length;
+        const ll = sn.points.map((p) => [p.lat, p.lng]);
+        m.line.setLatLngs(ll);
+        if (ll.length) m.map.setView(ll.at(-1), Math.max(m.map.getZoom(), 16), { animate: false });
+      }
+    },
+  });
+  await tracker.start();
+  q('pause').addEventListener('click', () => {
+    const p = tracker.snapshot().paused;
+    if (p) { tracker.resume(); q('pause').textContent = '⏸ 일시정지'; } else { tracker.pause(); q('pause').textContent = '▶ 다시 시작'; }
+  });
+  q('stop').addEventListener('click', async () => {
+    if (!confirm('기록을 끝낼까요?')) return;
+    const run = await tracker.stop();
+    if (run.dist < 50 && !confirm('움직인 거리가 50m도 안 돼요. 그래도 저장할까요?')) { closeOverlay(); return; }
+    finishRun(run, before);
+  });
+}
+
+function finishRun(run, before) {
+  const prevRec = records(S.runs || []);
+  S.runs = [...(S.runs || []), run];
+  const kind = dayKind(new Date(run.start)), key = dateKey(new Date(run.start));
+  const canComplete = ['cardio', 'outdoor'].includes(kind) && S.log[key]?.status !== 'done' && run.sec >= 900;
+  if (canComplete) S.log[key] = { status: 'done', kind, minutes: Math.round(run.sec / 60), results: {}, fromRun: run.id, at: Date.now() };
+  save();
+  const after = computeGrowth(S, EXERCISES, now());
+  const newBest = [];
+  if (run.type === 'run' && run.best1k && (!prevRec.best1k || run.best1k < prevRec.best1k)) newBest.push(`1km 최고 기록 ${fmtPace(run.best1k)}`);
+  if (run.type === 'run' && run.best5k && (!prevRec.best5k || run.best5k < prevRec.best5k)) newBest.push(`5km 최고 기록 ${fmtTime(run.best5k)}`);
+  if (run.dist > prevRec.longest && prevRec.count) newBest.push(`최장 거리 ${(run.dist / 1000).toFixed(2)}km`);
+  showOverlay(`<div class="run-done">${runDetailHtml(run)}
+    <div class="celebrate small"><p class="xp-gain">+${after.xp - before.xp} XP</p>
+      ${after.level > before.level ? `<div class="lvup">🎊 레벨 업! Lv.${before.level} → Lv.${after.level}</div>` : ''}
+      ${newBest.map((b) => `<div class="newbadge"><span>🏅</span><div><b>새 기록!</b><small>${b}</small></div></div>`).join('')}
+      ${canComplete ? '<div class="newbadge"><span>✅</span><div><b>오늘 걷기 운동 완료!</b><small>GPS 기록으로 오늘 운동을 채웠어요</small></div></div>' : ''}
+      ${BADGES.filter((b) => after.badges.includes(b.id) && !before.badges.includes(b.id)).map((b) => `<div class="newbadge"><span>${b.emoji}</span><div><b>새 배지: ${b.name}</b><small>${b.desc}</small></div></div>`).join('')}</div>
+    <button class="ob-next" data-close>확인</button></div>`);
+  makeMap($('[data-map]', overlay), run.path);
+  $('[data-close]', overlay).addEventListener('click', closeOverlay);
+}
+
+function runDetailHtml(run) {
+  const d = new Date(run.start);
+  const maxS = Math.max(...run.splits, 1);
+  return `<div class="run-detail"><p class="sub">${d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })} ${d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} · ${run.type === 'walk' ? '🚶 걷기' : '🏃 러닝'}</p>
+    <h1 class="rd-dist">${(run.dist / 1000).toFixed(2)}<small> km</small></h1>
+    <div class="rd-map" data-map></div>
+    <div class="rl-grid light"><div><small>시간</small><b>${fmtTime(run.sec)}</b></div><div><small>평균 페이스</small><b>${fmtPace(run.pace)}</b></div>
+      <div><small>케이던스</small><b>${run.cadence ? `${run.cadence}<i>spm</i>` : '-'}</b></div><div><small>칼로리</small><b>${run.kcal ? `${run.kcal}<i>kcal</i>` : '-'}</b></div>
+      <div><small>걸음</small><b>${run.steps || '-'}</b></div><div><small>1km 최고</small><b>${run.best1k ? fmtPace(run.best1k) : '-'}</b></div></div>
+    ${run.splits.length ? `<h3 class="rd-h">1km 구간</h3><div class="splits">${run.splits.map((s, i) => `<div><span>${i + 1}km</span><i><b style="width:${Math.round((s / maxS) * 100)}%"></b></i><em>${fmtPace(s)}</em></div>`).join('')}</div>` : ''}
+    <p class="tip">케이던스는 1분당 걸음 수예요. 러닝은 보통 160~180이 효율적이에요.</p></div>`;
+}
+
+function openRun(id) {
+  const run = (S.runs || []).find((r) => r.id === id); if (!run) return;
+  showOverlay(`<div class="run-done"><div class="r-top"><button class="ob-back" data-close aria-label="뒤로">←</button></div>${runDetailHtml(run)}
+    <button class="btn ghost" data-delrun>이 기록 지우기</button><button class="ob-next" data-close>닫기</button></div>`);
+  makeMap($('[data-map]', overlay), run.path);
+  overlay.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeOverlay));
+  $('[data-delrun]', overlay).addEventListener('click', () => { if (confirm('이 기록을 지울까요? 되돌릴 수 없어요.')) { S.runs = S.runs.filter((r) => r.id !== id); save(); closeOverlay(); } });
+}
+
+function runsSectionHtml() {
+  const runs = [...(S.runs || [])].sort((a, b) => b.start - a.start), rec = records(runs);
+  return `<section class="card runs"><div class="row"><h2>🏃 러닝·걷기 기록</h2><button class="pill-btn" data-newrun>+ 기록하기</button></div>
+    ${runs.length ? `<div class="rec-grid"><div><small>누적 거리</small><b>${rec.totalKm}km</b></div><div><small>최장 거리</small><b>${(rec.longest / 1000).toFixed(1)}km</b></div>
+      <div><small>1km 최고</small><b>${rec.best1k ? fmtPace(rec.best1k) : '-'}</b></div><div><small>5km 최고</small><b>${rec.best5k ? fmtTime(rec.best5k) : '-'}</b></div></div>
+    <div class="run-list">${runs.slice(0, 30).map((r) => `<button class="run-item" data-run="${r.id}">${routeSvg(r.path, 90, 64)}<div><b>${(r.dist / 1000).toFixed(2)}km · ${r.type === 'walk' ? '걷기' : '러닝'}</b>
+      <small>${new Date(r.start).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric', weekday: 'short' })} · ${fmtTime(r.sec)} · ${fmtPace(r.pace)}/km${r.cadence ? ` · ${r.cadence}spm` : ''}</small></div></button>`).join('')}</div>`
+    : '<p class="sub">아직 기록이 없어요. 밖에서 걷거나 달릴 때 GPS로 기록해 보세요.</p>'}</section>`;
+}
+
 // ---------- 기록 ----------
 let reportWeek = 0;
 function renderHistory() {
@@ -696,8 +855,8 @@ function renderHistory() {
       <div><small>스트레칭</small><b>${rep.stretches}번</b>${diff(rep.stretches, prev.stretches, '번')}</div>
       <div><small>얻은 경험치</small><b>+${rep.xp} XP</b>${diff(rep.xp, prev.xp)}</div>
     </div>
-    <p class="tip">식사 기록 ${rep.mealDays}일 · 물 2L ${rep.waterDays}일 · 건너뜀 ${rep.skipped}번</p></section>`;
-  view.innerHTML = `${reportHtml}${S.profile ? `<section class="panel p-white">${goalCardHtml(S.profile, true)}</section>` : ''}
+    <p class="tip">${rep.runs ? `🏃 GPS 기록 ${rep.runs}번 · ${rep.runKm}km · ` : ''}식사 기록 ${rep.mealDays}일 · 물 2L ${rep.waterDays}일 · 건너뜀 ${rep.skipped}번</p></section>`;
+  view.innerHTML = `${reportHtml}${runsSectionHtml()}${S.profile ? `<section class="panel p-white">${goalCardHtml(S.profile, true)}</section>` : ''}
     <div class="card"><h2>체중 변화</h2>${wchart}</div>
     <div class="card"><div class="row" style="text-align:center">
       <div><div class="big">${streakDays(S.log, d)}</div><p class="sub">연속 일수</p></div>
@@ -708,6 +867,8 @@ function renderHistory() {
     <div class="card"><h2>지금 내 목표</h2>${itemList(routineFor('strength', S.program).items)}
       <p class="tip">모든 세트를 목표만큼 2번 연속 해내면 목표가 자동으로 올라가요.</p></div>`;
   bindExLinks(view);
+  $('[data-newrun]', view)?.addEventListener('click', () => openRunStart());
+  view.querySelectorAll('[data-run]').forEach((b) => b.addEventListener('click', () => openRun(b.dataset.run)));
   view.querySelectorAll('[data-week]').forEach((b) => b.addEventListener('click', () => { reportWeek = Math.max(0, reportWeek + +b.dataset.week); renderHistory(); }));
 }
 
@@ -869,5 +1030,8 @@ async function init() {
   render();
   checkReminders();
   if (!S.profile && !S.onboardSkipped) openOnboarding();
+  const draft = readDraft();
+  if (draft && draft.segs?.length > 1 && confirm('끝내지 못한 GPS 기록이 있어요. 저장할까요?')) { S.runs = [...(S.runs || []), draftToRun(draft)]; save(); render(); toast('기록을 저장했어요'); }
+  else if (draft) localStorage.removeItem('wp:runDraft');
 }
 init();

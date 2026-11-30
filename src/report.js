@@ -9,7 +9,7 @@ export function weeklyReport(S, monday) {
   const days = Array.from({ length: 7 }, (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
   const keys = days.map(dateKey);
   const r = { from: keys[0], to: keys[6], planned: 0, done: 0, skipped: 0, minutes: 0, burn: 0, stretches: 0, xp: 0,
-    mealDays: 0, avgKcal: null, target: S.profile ? targetKcal(S.profile) : null, waterDays: 0, weightStart: null, weightEnd: null, days: [] };
+    mealDays: 0, avgKcal: null, runKm: 0, runs: 0, target: S.profile ? targetKcal(S.profile) : null, waterDays: 0, weightStart: null, weightEnd: null, days: [] };
   let kcalSum = 0;
   for (let i = 0; i < 7; i++) {
     const k = keys[i], e = S.log?.[k], kind = dayKind(days[i]);
@@ -25,10 +25,15 @@ export function weeklyReport(S, monday) {
     if (Object.keys(meals).length) { r.mealDays++; kcalSum += dayTotals(meals).kcal; }
     if ((S.water?.[k] || 0) >= 8) r.waterDays++;
     if (S.weights?.[k] != null) { if (r.weightStart == null) r.weightStart = S.weights[k]; r.weightEnd = S.weights[k]; }
+    for (const run of (S.runs || []).filter((x) => dateKey(new Date(x.start)) === k)) {
+      r.runs++; r.runKm += run.dist / 1000; r.burn += run.kcal || 0;
+      if (!(e?.fromRun === run.id)) r.minutes += Math.round(run.sec / 60);
+    }
     r.xp += dayXp(S, k).reduce((a, [, v]) => a + v, 0);
     r.days.push({ key: k, kind, status: e?.status || null });
   }
   if (r.weightStart == null) { const w = latestWeight(S.weights, null, keys[0]); if (w != null) r.weightStart = w; }
+  r.runKm = Math.round(r.runKm * 10) / 10;
   r.avgKcal = r.mealDays ? Math.round(kcalSum / r.mealDays) : null;
   r.rate = r.planned ? Math.round((r.done / r.planned) * 100) : 0;
   r.weightChange = r.weightStart != null && r.weightEnd != null ? Math.round((r.weightEnd - r.weightStart) * 10) / 10 : null;
