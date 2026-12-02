@@ -2,7 +2,7 @@
 | 항목 | 내용 |
 |---|---|
 | 협업자 | Claude, Codex |
-| 현재 통합/배포 담당 | Claude (WORKOUT-001) |
+| 현재 통합/배포 담당 | Codex (WORKOUT-015 정식 서명·게시, 2026-12-03 사용자 결정으로 Claude에서 인계) |
 | 배포 방식 | GitHub Pages (main 푸시 시 Actions) |
 | 데이터 | 폰 브라우저 저장소(localStorage). 서버/계정 없음 |
 

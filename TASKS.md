@@ -126,3 +126,11 @@
 - 막힘: 데스크톱 앱 연결은 됐지만 연결된 폴더가 없고, 폴더 접근 요청(~/Documents/Codex, 플래너 서명 도구 위치 추정)이 자동 승인 단계에서 거부됨. PC 명령 실행 도구도 없음. 클라우드 세션에서는 Actions 아티팩트 다운로드도 막힘(blob 호스트).
 - 계획(변경 없음): 플래너와 같은 방식으로 PC에 workout.p12 + DPAPI 암호 생성 → Actions 서명 전 release APK(code6, 0.6.0)에 apksig v2/v3 서명·검증 → Pages downloads/ 게시. 사용자가 폴더를 직접 연결하거나, PC에서 명령을 실행할 수 있는 Codex가 이어받으면 진행.
 - 처음부터: 임시 앱 삭제(폰 기록 삭제) 후 정식 앱 설치. 자동 백업 로그인 때 "인터넷에 더 최근 기록… 불러올까요?"에서 '취소'를 누르면 새 기록으로 덮어씀.
+- 2026-12-03 사용자 결정: 서명은 Codex가 PC에서 이어받음. 배포 담당 Claude → Codex로 인계(COLLAB.md). Claude는 끝날 때까지 main 배포를 하지 않는다.
+### Codex 인계 메모 (WORKOUT-015)
+1. 소스: main 최신(앱 0.6.0, versionCode 6). Actions `Android APK` 최신 main 실행의 아티팩트 `workout-android-unsigned`(assembleRelease, 서명 전)를 받는다. 필요하면 versionCode를 올려 다시 빌드해도 됨(임시 디버그 앱과 키가 달라 어차피 한 번은 삭제 후 설치).
+2. 키: 플래너와 같은 방식, 단 **별도 키**. 플래너 작업 폴더의 `.tools/signing/`에 `workout.p12`(PKCS12, RSA 4096, 유효 30년 이상, 별칭 예: workout), 암호는 같은 Windows 사용자 DPAPI 파일 `workout-password.dpapi`. planner.p12 재사용 금지. Git·채팅·허브에 키/암호 금지. 키 백업 방법을 사용자에게 안내(PC 초기화 시 업데이트 불가).
+3. 서명: planner의 `scripts/SignApk.java` + `.tools/apksig.jar` 방식(v2/v3)으로 서명·검증. 인증서 SHA256 기록.
+4. 게시: 이 저장소 Pages에 `downloads/workout-planner-<버전>.apk` + 간단한 설치 안내 페이지 추가(pages.yml이 downloads/를 _site로 복사하도록 수정 필요). 공개 파일 재다운로드 해시 확인.
+5. 기록: versionCode/versionName, 소스 커밋, Actions run, APK SHA256, 인증서 SHA256, 검증 결과를 이 파일과 ANDROID.md에. 이후 업데이트는 같은 키로만.
+6. 사용자 안내: 임시 앱 삭제 → 정식 앱 설치. 자동 백업 로그인 시 '불러올까요?'에서 취소 = 새로 시작(클라우드도 덮어씀). 이동 기록은 설정에서 다시 켜고 '항상 허용'·'배터리 제한 없음' 확인.
