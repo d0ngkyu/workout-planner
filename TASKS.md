@@ -148,3 +148,11 @@
 - downloads 페이지/APK 및 Pages 복사 설정 추가. 서명·USB 백업 도구 추가(백업 도구 구문검사만, 실제 외부 백업 미실행). 로컬 npm 미설치로 직접 npm test는 미실행; 해당 원본 Actions npm test 및 assembleRelease 성공 확인. 실제 폰 시험은 미실행.
 - 확인된 환경 문제: 기본 샌드박스의 GitHub DNS 실패는 권한 승인된 네트워크 실행으로 해결(인증 정상); JDK shim 실행 무응답은 중단 후 명시적 JDK 경로 사용; DPAPI 파일 끝 줄바꿈은 Trim으로 해결. 키 재생성/비밀값 출력 없음.
 - 다음: main 최신 소유권 재확인 → PR 통합 → Pages 성공·공개 APK 재다운로드 SHA256 확인 → 허브 완료 기록. 폰은 임시 앱 삭제 후 정식 앱 설치(이번 한 번); 사용자 새 시작 요청에 따른 클라우드 복원 취소/덮어쓰기 주의는 다운로드 페이지에 명시.
+
+### WORKOUT-015 게시 완료 · 2026-12-03 · Codex
+- PR #1 병합 `0cdf366752f989e8c84acf344fbfaa4989fb89a8`; 게시 내용 `d1ccd1a6046c0d1f443a18f43410c4436b1f8707`. 브랜치 Android 검사 46914697122 성공, Pages [46915239553](https://github.com/d0ngkyu/workout-planner/actions/runs/46915239553) 성공(30초).
+- 공개 https://d0ngkyu.github.io/workout-planner/downloads/ HTTP 200·정식 링크 확인. 공개 APK를 PC로 재다운로드하여 SHA256 `2acbeea345e5577a975edcb98ee476dd2fd9eaec1bc8599640bd1988fbaf3f44` 로컬 서명본과 일치 확인. 인증서 SHA256 위 기록 동일.
+- 원본 Actions 로그에서 53 tests / 53 pass / 0 fail 확인. 배포 워크플로 테스트도 성공. 키 폴더뿐 아니라 p12 파일의 실제 ACL도 현재 PC 사용자/SYSTEM만 읽기·쓰기 가능함을 재확인.
+- 설치 파일 게시 완료이며 실제 폰 설치 완료는 아님. 사용자 다음 단계: 임시 앱 삭제 → 정식 설치 → 새 시작 시 인터넷 복원 취소(인터넷 백업 덮어쓰기) → 이동 기록/권한 재설정. 폰 알림·GPS·배터리는 실기기 후속.
+- 키 외부 백업은 미완료. PC의 `scripts/Backup-WorkoutKey.ps1`로 USB 내보내기 + 별도 백업 암호 보관 필요. 키/암호는 Git/허브/채팅에 올리지 않음.
+- WORKOUT-015 게시 잠금 해제. 후속 담당은 현재 기록 확인 후 새 작업/소유권을 선언. 기존 임시 test-build는 역사/시험 채널로 남아 있으므로 사용자는 정식 downloads 주소 이용.
