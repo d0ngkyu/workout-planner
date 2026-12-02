@@ -140,3 +140,11 @@
 - 기존 안내의 planner 로컬 폴더는 현재 PC에 없음. 전용 키는 저장소 밖 Documents/Codex/signing/workout에 생성하고 DPAPI 암호를 로컬 보관. 기존 플래너 키 재사용 없음.
 - 범위: 서명 도구, downloads, Pages 복사 설정, ANDROID/TASKS 및 허브 기록. 앱 기능 변경 없음. 실기기 설치는 별도 확인.
 
+
+### WORKOUT-015 서명 검증 완료 / 게시 준비 · Codex · 2026-12-03
+- 배포 담당 Codex 유지, 대상 0.6.0/code6, 원본 fb256b1f420d66ed6e5e871d5f3a302047f5a5f4 / Actions 46912925259 성공. 전용 PC 키 생성 완료(키/암호 미업로드).
+- APK 바이너리 manifest package/version 대조, v2/v3 서명 검증 true·warnings 0, unsigned ZIP 항목 677개 byte-for-byte 일치.
+- APK SHA256 2acbeea345e5577a975edcb98ee476dd2fd9eaec1bc8599640bd1988fbaf3f44; 인증서 SHA256 e0a3f7dcca9f015de83fcdc8ac3f8e7a185abce259214e95f58f876d84688d68.
+- downloads 페이지/APK 및 Pages 복사 설정 추가. 서명·USB 백업 도구 추가(백업 도구 구문검사만, 실제 외부 백업 미실행). 로컬 npm 미설치로 직접 npm test는 미실행; 해당 원본 Actions npm test 및 assembleRelease 성공 확인. 실제 폰 시험은 미실행.
+- 확인된 환경 문제: 기본 샌드박스의 GitHub DNS 실패는 권한 승인된 네트워크 실행으로 해결(인증 정상); JDK shim 실행 무응답은 중단 후 명시적 JDK 경로 사용; DPAPI 파일 끝 줄바꿈은 Trim으로 해결. 키 재생성/비밀값 출력 없음.
+- 다음: main 최신 소유권 재확인 → PR 통합 → Pages 성공·공개 APK 재다운로드 SHA256 확인 → 허브 완료 기록. 폰은 임시 앱 삭제 후 정식 앱 설치(이번 한 번); 사용자 새 시작 요청에 따른 클라우드 복원 취소/덮어쓰기 주의는 다운로드 페이지에 명시.
