@@ -134,3 +134,9 @@
 4. 게시: 이 저장소 Pages에 `downloads/workout-planner-<버전>.apk` + 간단한 설치 안내 페이지 추가(pages.yml이 downloads/를 _site로 복사하도록 수정 필요). 공개 파일 재다운로드 해시 확인.
 5. 기록: versionCode/versionName, 소스 커밋, Actions run, APK SHA256, 인증서 SHA256, 검증 결과를 이 파일과 ANDROID.md에. 이후 업데이트는 같은 키로만.
 6. 사용자 안내: 임시 앱 삭제 → 정식 앱 설치. 자동 백업 로그인 시 '불러올까요?'에서 취소 = 새로 시작(클라우드도 덮어씀). 이동 기록은 설정에서 다시 켜고 '항상 허용'·'배터리 제한 없음' 확인.
+
+### WORKOUT-015 Codex 착수 · 2026-12-03
+- 사용자 요청 및 Claude 명시 인계에 따라 Codex가 정식 서명·게시 인수. 기준 main fb256b1f420d66ed6e5e871d5f3a302047f5a5f4, Android 0.6.0/code6, Actions 46912925259의 unsigned artifact 사용. 열린 PR 0 확인.
+- 기존 안내의 planner 로컬 폴더는 현재 PC에 없음. 전용 키는 저장소 밖 Documents/Codex/signing/workout에 생성하고 DPAPI 암호를 로컬 보관. 기존 플래너 키 재사용 없음.
+- 범위: 서명 도구, downloads, Pages 복사 설정, ANDROID/TASKS 및 허브 기록. 앱 기능 변경 없음. 실기기 설치는 별도 확인.
+
